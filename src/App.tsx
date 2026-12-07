@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   ClipboardList,
+  Clock,
   Coins,
+  Eye,
   LayoutDashboard,
   LogOut,
   Plus,
   Presentation,
+  RefreshCw,
   Settings,
   ShieldCheck,
-  Sun,
 } from 'lucide-react';
 import {
   AppStateSnapshot,
@@ -27,6 +29,7 @@ import {
   createDemoSampleSnapshot,
   createInitialSnapshot,
   resetLocalSnapshot,
+  saveLocalSnapshot,
 } from './services/localStore';
 import {
   CreateDespesaInput,
@@ -151,30 +154,24 @@ export function App() {
       setAuthError('');
       setSessionEmail(email);
       setSessionUserId(userId);
-      const data = await loadState(true);
-      if (!mounted || !data) return;
+      setLoading(true);
       const nomeMeta = String(meta?.full_name ?? meta?.name ?? '');
       const provider = providerRaw === 'google' ? 'google' : 'email';
       const prof = await fetchCurrentUserProfile(
         true,
-        data.campanha,
+        snapshot.campanha,
         userId,
         email,
         nomeMeta,
         provider,
       );
       if (!mounted) return;
+      setCurrentProfile(prof);
       if (!prof.ativo) {
-        setAuthError(
-          'Seu acesso foi bloqueado pelo Superadministrador. Entre em contato com a secretaria do Santuário.',
-        );
-        await supabase?.auth.signOut();
-        setSessionEmail(null);
-        setSessionUserId('');
-        setCurrentProfile(null);
+        setLoading(false);
         return;
       }
-      setCurrentProfile(prof);
+      await loadState(true);
     };
 
     void supabase.auth.getSession().then(({ data }) => {
@@ -318,7 +315,7 @@ export function App() {
   const actor = currentProfile?.email ?? sessionEmail ?? 'modo-local';
 
   useEffect(() => {
-    if (activeTab === 'superadmin' && !isSuperadmin) {
+    if ((activeTab === 'superadmin' || activeTab === 'admin') && !isSuperadmin) {
       setActiveTab('resumo');
     }
   }, [activeTab, isSuperadmin]);
@@ -341,6 +338,7 @@ export function App() {
       ? {
           ...existing,
           role: shouldBeSuper ? 'superadmin' : existing.role,
+          ativo: shouldBeSuper ? true : existing.ativo,
           provider: loginInfo.provider,
         }
       : {
@@ -348,20 +346,42 @@ export function App() {
           email: normalized,
           nome: loginInfo.nome,
           role: shouldBeSuper ? 'superadmin' : 'operador',
-          ativo: true,
+          // Novas contas Google locais que não são do Administrador aguardam aprovação explícita
+          ativo: shouldBeSuper || loginInfo.provider !== 'google',
           provider: loginInfo.provider,
           createdAt: new Date().toISOString(),
         };
 
-    // Garante que o usuário apareça na lista local de usuários
+    // Garante que o usuário apareça na lista local para aprovação/gestão do Administrador
     if (!existing && !isQuickSuper) {
       const nextUsers = [...(snapshot.users ?? []), profile];
-      setSnapshot((prev) => ({ ...prev, users: nextUsers }));
+      const nextSnap = { ...snapshot, users: nextUsers };
+      setSnapshot(nextSnap);
+      saveLocalSnapshot(nextSnap);
     }
 
     setSessionEmail(profile.email);
     setSessionUserId(profile.id);
     setCurrentProfile(profile);
+  };
+
+  const handleRecheckApproval = async () => {
+    if (!isSupabaseConfigured || !supabase || !sessionUserId || !sessionEmail) return;
+    setLoading(true);
+    const prof = await fetchCurrentUserProfile(
+      true,
+      snapshot.campanha,
+      sessionUserId,
+      sessionEmail,
+      currentProfile?.nome,
+      currentProfile?.provider,
+    );
+    setCurrentProfile(prof);
+    if (prof.ativo) {
+      await loadState(true);
+    } else {
+      setLoading(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -510,6 +530,86 @@ export function App() {
     );
   }
 
+  if (currentProfile && !currentProfile.ativo && !isSuperadmin) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] p-4">
+        <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-sm">
+          <div className="h-2 w-full bg-[#f2cb16]" />
+          <div className="bg-[#9e321c] px-6 py-6 text-white">
+            <div className="flex items-center gap-3.5">
+              <img
+                src="/logo-santuario.png"
+                alt="Brasão Santuário Senhor do Bonfim"
+                className="h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16]"
+              />
+              <div>
+                <div className="text-xs font-bold tracking-wide text-[#f2cb16] uppercase">
+                  {snapshot.campanha.paroquiaNome}
+                </div>
+                <h1 className="font-display mt-1 text-xl font-bold text-white">
+                  Acesso Aguardando Autorização
+                </h1>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 p-6 text-sm text-[#2b1410]">
+            <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-[#fdf6dc] p-3.5 text-xs text-[#742010]">
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#9e321c]" />
+              <div>
+                <p className="font-semibold">
+                  Sua conta ({currentProfile.email}) foi registrada com sucesso!
+                </p>
+                <p className="mt-1">
+                  Por segurança da tesouraria do Santuário, o acesso completo só é liberado após a{' '}
+                  <strong>autorização do Administrador</strong> no Painel de Controle.
+                </p>
+              </div>
+            </div>
+
+            {!isSupabaseConfigured && (
+              <p className="text-xs text-[#6b4c43]">
+                Modo Local: saia e entre com o e-mail de Administrador para autorizar este usuário
+                na aba <strong>Administrador</strong>.
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              {isSupabaseConfigured && (
+                <button
+                  type="button"
+                  onClick={() => void handleRecheckApproval()}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#742010]"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Verificar se já fui autorizado
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setPublicMode(true)}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#d6c5b3] bg-white px-4 py-2 text-xs font-semibold text-[#742010] hover:bg-[#faf6f0]"
+              >
+                <Eye className="h-4 w-4" />
+                Acessar painel público de transparência
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+              >
+                <LogOut className="h-4 w-4" />
+                Sair / Trocar conta
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const navItems: Array<{
     id: TabId;
     label: string;
@@ -520,9 +620,11 @@ export function App() {
     { id: 'carnes', label: `Controle dos ${snapshot.carnes.length} Carnês`, icon: BookOpen },
     { id: 'lancamentos', label: 'Lançamentos (Carnês)', icon: ClipboardList },
     { id: 'extras', label: 'Extra-Carnê', icon: Coins },
-    { id: 'admin', label: 'Planilha & Supabase', icon: Settings },
     ...(isSuperadmin
-      ? [{ id: 'superadmin' as const, label: 'Superadmin', icon: ShieldCheck }]
+      ? [
+          { id: 'superadmin' as const, label: 'Administrador', icon: ShieldCheck },
+          { id: 'admin' as const, label: 'Planilha & Supabase', icon: Settings },
+        ]
       : []),
   ];
 
@@ -533,18 +635,24 @@ export function App() {
         <div>
           <div className="h-1.5 w-full bg-[#f2cb16]" />
           <div className="border-b border-white/15 px-5 py-5">
-            <div className="flex items-center gap-2 text-[#f2cb16]">
-              <Sun className="h-4 w-4 shrink-0" />
-              <span className="text-xs font-bold tracking-wide uppercase">
-                {snapshot.campanha.paroquiaNome}
-              </span>
-            </div>
-            {snapshot.campanha.subtituloLocal && (
-              <div className="mt-0.5 text-[10px] tracking-wider text-amber-100/90 uppercase">
-                {snapshot.campanha.subtituloLocal}
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo-santuario.png"
+                alt="Brasão Santuário Senhor do Bonfim"
+                className="h-14 w-12 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
+              />
+              <div className="min-w-0">
+                <span className="block text-xs font-bold tracking-wide text-[#f2cb16] uppercase">
+                  {snapshot.campanha.paroquiaNome}
+                </span>
+                {snapshot.campanha.subtituloLocal && (
+                  <div className="mt-0.5 text-[10px] tracking-wider text-amber-100/90 uppercase">
+                    {snapshot.campanha.subtituloLocal}
+                  </div>
+                )}
               </div>
-            )}
-            <div className="font-display mt-2 text-lg font-bold leading-snug">
+            </div>
+            <div className="font-display mt-3 text-lg font-bold leading-snug">
               Gestão de Carnês
             </div>
             <div className="mt-0.5 text-xs text-amber-100/90">
@@ -629,12 +737,19 @@ export function App() {
       {/* Topbar Mobile */}
       <header className="no-print border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white lg:hidden">
         <div className="flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[11px] font-bold tracking-wide text-[#f2cb16] uppercase">
-              {snapshot.campanha.paroquiaNome}
-            </div>
-            <div className="font-display text-base font-bold">
-              {snapshot.campanha.nome}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo-santuario.png"
+              alt="Brasão Santuário Senhor do Bonfim"
+              className="h-10 w-9 shrink-0 rounded-lg bg-white p-0.5 object-contain ring-1 ring-[#f2cb16]"
+            />
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-bold tracking-wide text-[#f2cb16] uppercase">
+                {snapshot.campanha.paroquiaNome}
+              </div>
+              <div className="font-display truncate text-sm font-bold">
+                {snapshot.campanha.nome}
+              </div>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -692,13 +807,15 @@ export function App() {
                 <strong>Modo Local ativo:</strong> dados salvos neste navegador. Preencha o{' '}
                 <code>.env.local</code> e execute os scripts SQL para conectar ao Supabase.
               </span>
-              <button
-                type="button"
-                onClick={() => setActiveTab('admin')}
-                className="font-semibold underline"
-              >
-                Ver instruções
-              </button>
+              {isSuperadmin && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('admin')}
+                  className="font-semibold underline"
+                >
+                  Ver instruções
+                </button>
+              )}
             </div>
           )}
 
@@ -777,7 +894,7 @@ export function App() {
                 />
               )}
 
-              {activeTab === 'admin' && (
+              {activeTab === 'admin' && isSuperadmin && (
                 <AdministracaoView
                   snapshot={snapshot}
                   carnesComputados={carnesComputados}

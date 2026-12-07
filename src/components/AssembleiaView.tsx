@@ -270,20 +270,27 @@ export function AssembleiaView({
         <div className="h-2 w-full bg-[#f2cb16]" />
         <div className="bg-[#9e321c] px-6 py-5 text-white">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div className="flex items-center gap-2 text-[#f2cb16]">
-                <Presentation className="h-5 w-5" />
-                <span className="text-xs font-bold tracking-wider uppercase">
-                  Painel Dinâmico para Assembleia — {campanha.paroquiaNome}
-                </span>
+            <div className="flex items-start gap-4">
+              <img
+                src="/logo-santuario.png"
+                alt="Brasão Santuário Senhor do Bonfim"
+                className="hidden h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm sm:block"
+              />
+              <div>
+                <div className="flex items-center gap-2 text-[#f2cb16]">
+                  <Presentation className="h-5 w-5" />
+                  <span className="text-xs font-bold tracking-wider uppercase">
+                    Painel Dinâmico para Assembleia — {campanha.paroquiaNome}
+                  </span>
+                </div>
+                <h1 className="font-display mt-1 text-2xl font-bold text-white sm:text-3xl">
+                  {campanha.nome}
+                </h1>
+                <p className="mt-1 text-xs text-amber-100 sm:text-sm">
+                  Indicadores executivos em tempo real para prestação de contas (sem exposição de
+                  nomes ou telefones pessoais).
+                </p>
               </div>
-              <h1 className="font-display mt-1 text-2xl font-bold text-white sm:text-3xl">
-                {campanha.nome}
-              </h1>
-              <p className="mt-1 text-xs text-amber-100 sm:text-sm">
-                Indicadores executivos em tempo real para prestação de contas (sem exposição de
-                nomes ou telefones pessoais).
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

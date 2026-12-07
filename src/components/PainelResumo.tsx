@@ -107,23 +107,30 @@ export function PainelResumo({
         <div className="h-1.5 w-full bg-[#f2cb16]" />
         <div className="bg-[#9e321c] px-6 py-5 text-white">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-            <div>
-              <div className="flex items-center gap-2 text-[#f2cb16]">
-                <Sun className="h-4 w-4" />
-                <span className="text-xs font-bold tracking-wide uppercase">
-                  {campanha.paroquiaNome}
-                  {campanha.subtituloLocal ? ` — ${campanha.subtituloLocal}` : ''}
-                </span>
+            <div className="flex items-start gap-4">
+              <img
+                src="/logo-santuario.png"
+                alt="Brasão Santuário Senhor do Bonfim"
+                className="hidden h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm sm:block"
+              />
+              <div>
+                <div className="flex items-center gap-2 text-[#f2cb16]">
+                  <Sun className="h-4 w-4" />
+                  <span className="text-xs font-bold tracking-wide uppercase">
+                    {campanha.paroquiaNome}
+                    {campanha.subtituloLocal ? ` — ${campanha.subtituloLocal}` : ''}
+                  </span>
+                </div>
+                <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[#f2cb16]">
+                  {campanha.nome}
+                </h1>
+                <p className="mt-1 text-sm text-amber-50">
+                  {campanha.sloganCampanha
+                    ? `“${campanha.sloganCampanha}” · `
+                    : ''}
+                  Consolidação dos {campanha.qtdCarnes} carnês e ingressos extra-carnê
+                </p>
               </div>
-              <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight text-[#f2cb16]">
-                {campanha.nome}
-              </h1>
-              <p className="mt-1 text-sm text-amber-50">
-                {campanha.sloganCampanha
-                  ? `“${campanha.sloganCampanha}” · `
-                  : ''}
-                Consolidação dos {campanha.qtdCarnes} carnês e ingressos extra-carnê
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">

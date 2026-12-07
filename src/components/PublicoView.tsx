@@ -51,26 +51,35 @@ export function PublicoView({
         <section className="overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-sm">
           <div className="h-2 w-full bg-[#f2cb16]" />
           <div className="bg-[#9e321c] px-6 py-7 text-white">
-            <div className="flex items-center gap-2 text-[#f2cb16]">
-              <Sun className="h-5 w-5" />
-              <span className="text-sm font-bold tracking-wide uppercase">
-                {campanha.paroquiaNome}
-              </span>
-            </div>
-            {campanha.subtituloLocal && (
-              <div className="mt-0.5 text-xs font-medium tracking-wider text-amber-100 uppercase">
-                {campanha.subtituloLocal}
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <img
+                src="/logo-santuario.png"
+                alt="Brasão Santuário Senhor do Bonfim"
+                className="h-20 w-16 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
+              />
+              <div>
+                <div className="flex items-center gap-2 text-[#f2cb16]">
+                  <Sun className="h-5 w-5" />
+                  <span className="text-sm font-bold tracking-wide uppercase">
+                    {campanha.paroquiaNome}
+                  </span>
+                </div>
+                {campanha.subtituloLocal && (
+                  <div className="mt-0.5 text-xs font-medium tracking-wider text-amber-100 uppercase">
+                    {campanha.subtituloLocal}
+                  </div>
+                )}
+                <h1 className="font-display mt-1.5 text-3xl font-bold text-[#f2cb16]">
+                  {campanha.nome}
+                </h1>
               </div>
-            )}
-            <h1 className="font-display mt-2 text-3xl font-bold text-[#f2cb16]">
-              {campanha.nome}
-            </h1>
+            </div>
             {campanha.sloganCampanha && (
-              <p className="mt-1.5 text-xs italic text-amber-50/90">
+              <p className="mt-3 text-xs italic text-amber-50/90">
                 “{campanha.sloganCampanha}”
               </p>
             )}
-            <p className="mt-2 text-sm text-amber-100">
+            <p className="mt-1.5 text-sm text-amber-100">
               Prestação de contas à comunidade: acompanhe em tempo real o andamento da nossa meta.
             </p>
           </div>

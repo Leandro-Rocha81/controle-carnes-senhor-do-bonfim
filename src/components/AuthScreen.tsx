@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, Lock, ShieldCheck, Sun } from 'lucide-react';
+import { Eye, Lock, ShieldCheck } from 'lucide-react';
 import { AppUserProfile } from '../types/domain';
 import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
 
@@ -101,10 +101,6 @@ export function AuthScreen({
       return;
     }
     const existing = localUsers.find((u) => u.email.toLowerCase() === normalized);
-    if (existing && !existing.ativo) {
-      setError('Este usuário está desativado pelo Superadministrador.');
-      return;
-    }
     onLocalLogin({
       email: normalized,
       nome: localGoogleNome.trim() || existing?.nome || normalized.split('@')[0],
@@ -165,23 +161,31 @@ export function AuthScreen({
         <div className="h-2 w-full bg-[#f2cb16]" />
 
         <div className="bg-[#9e321c] px-6 py-6 text-white">
-          <div className="flex items-center gap-2 text-[#f2cb16]">
-            <Sun className="h-4 w-4 shrink-0" />
-            <span className="text-xs font-bold tracking-wide uppercase">
-              {paroquiaNome}
-            </span>
+          <div className="flex items-start gap-3.5">
+            <img
+              src="/logo-santuario.png"
+              alt="Brasão Santuário Senhor do Bonfim"
+              className="h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[#f2cb16]">
+                <span className="text-xs font-bold tracking-wide uppercase">
+                  {paroquiaNome}
+                </span>
+              </div>
+              {subtituloLocal && (
+                <p className="mt-0.5 text-[11px] font-medium tracking-wider text-amber-100 uppercase">
+                  {subtituloLocal}
+                </p>
+              )}
+              <h1 className="font-display mt-1 text-xl font-bold leading-snug text-white">
+                Tesouraria — Gestão de Carnês
+              </h1>
+              <p className="mt-1 text-xs font-semibold text-[#f2cb16]">{campanhaNome}</p>
+            </div>
           </div>
-          {subtituloLocal && (
-            <p className="mt-0.5 text-[11px] font-medium tracking-wider text-amber-100 uppercase">
-              {subtituloLocal}
-            </p>
-          )}
-          <h1 className="font-display mt-2 text-2xl font-bold leading-snug text-white">
-            Tesouraria — Gestão de Carnês
-          </h1>
-          <p className="mt-1.5 text-xs font-semibold text-[#f2cb16]">{campanhaNome}</p>
           {sloganCampanha && (
-            <p className="mt-2 border-t border-white/15 pt-2 text-[11px] italic text-amber-50/90">
+            <p className="mt-3 border-t border-white/15 pt-2 text-[11px] italic text-amber-50/90">
               “{sloganCampanha}”
             </p>
           )}
@@ -210,8 +214,14 @@ export function AuthScreen({
                 className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#d6c5b3] bg-white px-4 py-2.5 text-sm font-semibold text-[#2b1410] transition hover:border-[#9e321c] hover:bg-[#faf6f0] disabled:opacity-50"
               >
                 <GoogleIcon />
-                {googleLoading ? 'Conectando ao Google...' : 'Entrar com conta Google'}
+                {googleLoading
+                  ? 'Conectando ao Google...'
+                  : 'Entrar ou criar conta com Google'}
               </button>
+              <p className="text-center text-[11px] text-[#6b4c43]">
+                Novas contas criadas com Google dependem de autorização do Administrador para acessar
+                os dados.
+              </p>
 
               {!isSupabaseConfigured && showLocalGooglePrompt && (
                 <form

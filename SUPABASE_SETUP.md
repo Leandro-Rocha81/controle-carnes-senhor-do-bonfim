@@ -1,50 +1,35 @@
 # Configuração do Banco de Dados Supabase — Santuário Senhor do Bonfim
 
-Este sistema foi estruturado para funcionar **100% integrado ao Supabase** (PostgreSQL + Auth Google/E-mail + RLS + Edge Functions + Storage) e também possui **Modo Local (navegador)** automático enquanto você ainda não preenche as chaves no `.env.local`.
+Este sistema já está com o **projeto Supabase provisionado** (`vognqzdzpknhsrainkeb`, região `sa-east-1` — São Paulo), com as migrações `001` a `004` aplicadas e a Edge Function `admin-users` implantada.
 
-## Passo a passo para conectar seu Supabase
+## Resumo do que já está configurado na nuvem
 
-1. **Crie o projeto no Supabase**
-   - Acesse [supabase.com](https://supabase.com) e crie um novo projeto (sugestão de região: **South America (São Paulo)**).
+- **Site publicado na Vercel:** https://controle-carnes-senhor-do-bonfim.vercel.app
+- **Projeto Supabase:** `https://vognqzdzpknhsrainkeb.supabase.co`
+- **Banco e Políticas RLS:** tabelas `campanhas`, `carnes` (100 carnês), `lancamentos_carnes`, `ingressos_extra`, `despesas_obra`, `audit_logs` e `user_profiles`.
+- **Aprovação obrigatória de contas Google:** ao criar/entrar com uma conta Google que não seja a do Administrador (`leandrocomercial81@gmail.com`), o usuário fica com `ativo = false` até que o Administrador clique em **Autorizar** na aba **Administrador** (que só aparece para o Administrador).
 
-2. **Execute as migrações SQL (001 e 002)**
-   - No painel do Supabase, vá em **SQL Editor → New query**.
-   - Cole todo o conteúdo de [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) e clique em **Run**.
-   - Em seguida, abra uma nova query, cole todo o conteúdo de [`supabase/migrations/002_santuario_auth_superadmin.sql`](supabase/migrations/002_santuario_auth_superadmin.sql) e clique em **Run**.
-   - Ainda no SQL Editor, defina o seu e-mail como Superadministrador oficial da campanha:
-     ```sql
-     update public.campanhas
-     set superadmin_email = 'seu-email@gmail.com'
-     where slug = 'energia-solar-ar';
-     ```
+## Passo final para ativar o botão "Entrar ou criar conta com Google"
 
-3. **Ative o Login com Conta Google (OAuth)**
-   - No Google Cloud Console, crie credenciais OAuth 2.0 (*Web application*).
-   - Adicione a URL de callback do seu projeto Supabase em *Authorized redirect URIs*:
-     `https://SEU-ID-DO-PROJETO.supabase.co/auth/v1/callback`
-   - No painel do Supabase, vá em **Authentication → Sign In / Providers → Google**, habilite o provedor e cole o **Client ID** e o **Client Secret** do Google.
-   - Em **Authentication → URL Configuration**, adicione as URLs permitidas em **Redirect URLs** (ex.: `http://localhost:5173/**` e o domínio publicado em produção).
+Para o Google liberar a autenticação no seu domínio, falta apenas vincular um OAuth Client ID do Google Cloud no painel do Supabase:
 
-4. **Configure o arquivo `.env.local` na raiz do projeto**
-   - Copie `.env.example` para `.env.local` e preencha:
-     ```env
-     VITE_SUPABASE_URL=https://SEU-ID-DO-PROJETO.supabase.co
-     VITE_SUPABASE_ANON_KEY=sua-chave-anon-publica
-     VITE_SUPERADMIN_EMAIL=seu-email@gmail.com
-     ```
+1. Acesse o [Google Cloud Console → APIs e Serviços → Credenciais](https://console.cloud.google.com/apis/credentials).
+2. Clique em **Criar credenciais → ID do cliente OAuth** (*Aplicativo da Web*).
+3. Em **Origens JavaScript autorizadas**, adicione:
+   - `https://controle-carnes-senhor-do-bonfim.vercel.app`
+4. Em **URIs de redirecionamento autorizados**, adicione:
+   - `https://vognqzdzpknhsrainkeb.supabase.co/auth/v1/callback`
+5. Copie o **ID do cliente** e a **Chave secreta do cliente** gerados.
+6. Abra o painel do Supabase em **Authentication → Sign In / Providers → Google**, ative o provedor e cole o **Client ID** e o **Client Secret**.
+7. Ainda no Supabase, abra **Authentication → URL Configuration**:
+   - **Site URL:** `https://controle-carnes-senhor-do-bonfim.vercel.app`
+   - **Redirect URLs:** adicione `https://controle-carnes-senhor-do-bonfim.vercel.app/**` e `http://localhost:5173/**`
 
-5. **(Opcional para criar usuários e resetar senha diretamente no Painel Superadmin) Publique a Edge Function `admin-users`**
-   - Sem a Edge Function, você já consegue enviar links de redefinição de senha por e-mail e controlar permissões de quem entra com Google.
-   - Para **criar usuários com senha imediata** e **redefinir a senha diretamente** de dentro do Painel Superadmin no site, publique a função [`supabase/functions/admin-users/index.ts`](supabase/functions/admin-users/index.ts):
-     ```bash
-     supabase functions deploy admin-users
-     supabase secrets set SUPERADMIN_EMAIL=seu-email@gmail.com
-     ```
-     *(A função verifica o JWT do usuário logado e usa `SUPABASE_SERVICE_ROLE_KEY` apenas no servidor, nunca no navegador.)*
+## Desenvolvimento local
 
-6. **Reinicie o servidor de desenvolvimento**
-   - Como o PowerShell local bloqueia `npm.ps1` por ExecutionPolicy neste usuário, execute via `npm.cmd`:
-     ```powershell
-     npm.cmd run dev
-     ```
-   - Ao abrir o site, clique em **Entrar com Google** (ou entre com e-mail e senha). Como o seu e-mail coincide com `VITE_SUPERADMIN_EMAIL` / `campanhas.superadmin_email`, a aba **Superadmin** aparecerá automaticamente no menu superior.
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+*(O arquivo `.env.local` guarda as chaves locais e não é enviado ao GitHub.)*

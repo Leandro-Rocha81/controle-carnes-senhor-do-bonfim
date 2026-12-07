@@ -18,7 +18,9 @@ export function getEnvSuperadminEmail(): string {
     typeof import.meta !== 'undefined'
       ? (import.meta as { env?: Record<string, string | undefined> }).env
       : undefined;
-  return (env?.VITE_SUPERADMIN_EMAIL ?? '').trim().toLowerCase();
+  return (env?.VITE_SUPERADMIN_EMAIL ?? 'leandrocomercial81@gmail.com')
+    .trim()
+    .toLowerCase();
 }
 
 export function createInitialSnapshot(): AppStateSnapshot {
