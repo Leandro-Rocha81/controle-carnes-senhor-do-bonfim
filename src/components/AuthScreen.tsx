@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { Eye, Lock, ShieldCheck } from 'lucide-react';
 import { AppUserProfile } from '../types/domain';
-import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
+import {
+  isSupabaseConfigured,
+  supabase,
+  supabaseAnonKey,
+  supabaseUrl,
+} from '../services/supabaseClient';
 
 interface AuthScreenProps {
   paroquiaNome: string;
@@ -73,6 +78,25 @@ export function AuthScreen({
 
     setGoogleLoading(true);
     try {
+      try {
+        const res = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+          headers: { apikey: supabaseAnonKey },
+        });
+        if (res.ok) {
+          const settings = (await res.json()) as {
+            external?: Record<string, boolean>;
+          };
+          if (settings.external && settings.external.google === false) {
+            setError(
+              `Login com Google ainda está desativado no projeto Supabase. Acesse Authentication → Sign In / Providers → Google no painel do Supabase, ative o provedor com Client ID e Client Secret do Google Cloud (URI de redirecionamento: ${supabaseUrl}/auth/v1/callback).`,
+            );
+            return;
+          }
+        }
+      } catch {
+        // Se a checagem prévia falhar por rede/CSP, prossegue com o fluxo padrão
+      }
+
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
