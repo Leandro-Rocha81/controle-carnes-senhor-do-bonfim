@@ -1,0 +1,210 @@
+export type FormaRepasse = 'Pix' | 'Dinheiro';
+
+export const CANAIS_EXTRA = [
+  'Caixinha da Igreja',
+  'Doação Direta (Padre)',
+  'Doação Avulsa (Tesouraria)',
+  'QR Code Igreja',
+  'Evento / Campanha',
+  'Outros',
+] as const;
+
+export type CanalExtra = (typeof CANAIS_EXTRA)[number];
+
+export const FAIXAS_SUGERIDAS = [30, 50, 100, 150] as const;
+
+export const CATEGORIAS_DESPESA = [
+  'Energia Solar',
+  'Ar-Condicionado',
+  'Material Elétrico',
+  'Mão de Obra',
+  'Outros',
+] as const;
+
+export type CategoriaDespesa = (typeof CATEGORIAS_DESPESA)[number];
+
+export const FORMAS_PAGAMENTO_DESPESA = [
+  'Pix',
+  'Dinheiro',
+  'Transferência',
+  'Cartão',
+  'Boleto',
+] as const;
+
+export type FormaPagamentoDespesa = (typeof FORMAS_PAGAMENTO_DESPESA)[number];
+
+export type UserRole = 'superadmin' | 'operador' | 'leitor';
+
+export interface AppUserProfile {
+  id: string;
+  email: string;
+  nome: string;
+  role: UserRole;
+  ativo: boolean;
+  provider: 'google' | 'email';
+  localPassword?: string;
+  createdAt: string;
+  lastSignInAt?: string;
+}
+
+export interface Campanha {
+  id: string;
+  slug: string;
+  nome: string;
+  paroquiaNome: string;
+  subtituloLocal?: string;
+  sloganCampanha?: string;
+  superadminEmail?: string;
+  permitirLoginGoogle?: boolean;
+  metaValor: number;
+  qtdCarnes: number;
+  totalParcelas: number;
+  diasAlertaAtraso: number;
+  chavePixOficial: string;
+  painelPublicoAtivo: boolean;
+}
+
+export interface Carne {
+  id: string;
+  campanhaId: string;
+  numero: number;
+  contribuinteNome: string;
+  telefone: string;
+  valorSugerido: number | null;
+  dataEntrega: string; // YYYY-MM-DD ou ''
+  statusManual: string; // '' | 'Devolvido' | 'Desistência' | 'Cancelado'
+  observacoes: string;
+}
+
+export interface LancamentoCarne {
+  id: string;
+  campanhaId: string;
+  codigoSequencial: number;
+  carneId: string;
+  numeroCarne: number;
+  numeroParcela: number; // 1..12
+  dataPagamento: string; // YYYY-MM-DD
+  valorPago: number;
+  formaRepasse: FormaRepasse;
+  comprovantePixId: string;
+  comprovantePath: string;
+  recebidoPor: string;
+  conferidoTesouraria: boolean;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface IngressoExtra {
+  id: string;
+  campanhaId: string;
+  codigoSequencial: number;
+  dataEntrada: string; // YYYY-MM-DD
+  origemCanal: CanalExtra;
+  doadorDescricao: string;
+  valor: number;
+  formaRepasse: FormaRepasse;
+  recebidoPor: string;
+  comprovantePixId: string;
+  comprovantePath: string;
+  conferidoTesouraria: boolean;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface DespesaObra {
+  id: string;
+  campanhaId: string;
+  dataDespesa: string;
+  categoria: CategoriaDespesa;
+  descricao: string;
+  fornecedor: string;
+  valor: number;
+  formaPagamento: FormaPagamentoDespesa;
+  comprovantePath: string;
+  observacoes: string;
+  createdAt: string;
+}
+
+export interface AuditLog {
+  id: string;
+  campanhaId: string;
+  entidade: string;
+  entidadeId: string;
+  acao: string;
+  resumo: string;
+  actorEmail: string;
+  createdAt: string;
+}
+
+export type StatusCategoria =
+  | 'quitado'
+  | 'faltando_1'
+  | 'parcial'
+  | 'sem_pagto'
+  | 'atrasado'
+  | 'devolvido'
+  | 'disponivel';
+
+export interface CarneComputado extends Carne {
+  numeroFormatado: string;
+  previsao12x: number;
+  totalPago: number;
+  parcelasPagas: number;
+  parcelasValores: number[]; // índice 0..11 => parcela 1..12
+  ultimoPagamento: string; // YYYY-MM-DD ou ''
+  diasSemPagar: number | null;
+  statusCalculado: string;
+  statusCategoria: StatusCategoria;
+}
+
+export interface ResumoGeralComputado {
+  metaValor: number;
+  faltaParaMeta: number;
+  percentualMeta: number;
+  carnesPix: number;
+  carnesDinheiro: number;
+  carnesTotal: number;
+  extraPix: number;
+  extraDinheiro: number;
+  extraTotal: number;
+  totalPixGeral: number;
+  totalDinheiroGeral: number;
+  totalGeralArrecadado: number;
+  totalDespesas: number;
+  saldoLiquido: number;
+  dinheiroPendenteConferencia: number;
+  carnesEntregues: number;
+  statusContagem: Record<StatusCategoria, number>;
+  extraPorCanal: Array<{
+    canal: CanalExtra;
+    qtd: number;
+    pix: number;
+    dinheiro: number;
+    total: number;
+  }>;
+  distribuicaoFaixas: Array<{
+    label: string;
+    faixaValor: number | null;
+    carnesEscolhidos: number;
+    parcelasPagas: number;
+    valorArrecadado: number;
+    percentualCarnes: number;
+  }>;
+  arrecadacaoPorParcela: Array<{
+    parcela: number;
+    label: string;
+    qtdPagas: number;
+    valorArrecadado: number;
+  }>;
+}
+
+export interface AppStateSnapshot {
+  campanha: Campanha;
+  carnes: Carne[];
+  lancamentos: LancamentoCarne[];
+  extras: IngressoExtra[];
+  despesas: DespesaObra[];
+  auditLogs: AuditLog[];
+  users?: AppUserProfile[];
+}
+

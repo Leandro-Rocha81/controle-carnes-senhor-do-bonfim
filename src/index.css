@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root {
+  --santuario-crimson: #9e321c;
+  --santuario-deep: #742010;
+  --santuario-terracotta: #b54128;
+  --santuario-canario: #f2cb16;
+  --santuario-ouro: #d6942a;
+  --santuario-soft-gold: #fdf6dc;
+  --paper-canvas: #faf6f0;
+  --card-bg: #ffffff;
+  --line-border: #eadfd3;
+  --ink-primary: #2b1410;
+  --ink-secondary: #6b4c43;
+  --emerald-paid: #147a55;
+  --crimson-late: #b92b1d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--paper-canvas);
+  color: var(--ink-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff;
+  }
+}
+

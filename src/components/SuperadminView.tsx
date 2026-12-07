@@ -1,0 +1,1197 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Edit3,
+  KeyRound,
+  Mail,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Settings,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  UserX,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  AppStateSnapshot,
+  AppUserProfile,
+  Campanha,
+  Carne,
+  FAIXAS_SUGERIDAS,
+  UserRole,
+} from '../types/domain';
+import {
+  addExtraCarnesBatch,
+  createManagedUser,
+  fetchManagedUsers,
+  resetManagedUserPassword,
+  updateCampanhaConfig,
+  updateCarne,
+  updateManagedUser,
+} from '../services/repository';
+import { formatCarneNumber, todayISO } from '../utils/formatters';
+
+interface SuperadminViewProps {
+  snapshot: AppStateSnapshot;
+  useSupabase: boolean;
+  actorEmail: string;
+  currentUserId: string;
+  onSnapshotChange: (next: AppStateSnapshot) => void;
+  onNotify: (msg: string) => void;
+}
+
+type SuperTab = 'usuarios' | 'pessoas' | 'site';
+
+export function SuperadminView({
+  snapshot,
+  useSupabase,
+  actorEmail,
+  currentUserId,
+  onSnapshotChange,
+  onNotify,
+}: SuperadminViewProps) {
+  const { campanha, carnes } = snapshot;
+  const [subTab, setSubTab] = useState<SuperTab>('usuarios');
+
+  // --- Estado: Gestão de Usuários ---
+  const [users, setUsers] = useState<AppUserProfile[]>(snapshot.users ?? []);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState('');
+
+  const [newUserNome, setNewUserNome] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('operador');
+  const [creatingUser, setCreatingUser] = useState(false);
+
+  const [resetTarget, setResetTarget] = useState<AppUserProfile | null>(null);
+  const [resetNewPass, setResetNewPass] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
+
+  // --- Estado: Adicionar / Editar Pessoas no Carnê ---
+  const carnesDisponiveis = useMemo(
+    () => carnes.filter((c) => !c.contribuinteNome.trim() && !c.statusManual.trim()),
+    [carnes],
+  );
+  const [selectedCarneId, setSelectedCarneId] = useState<string>('');
+  const [newPessoaNome, setNewPessoaNome] = useState('');
+  const [newPessoaTel, setNewPessoaTel] = useState('');
+  const [newPessoaValor, setNewPessoaValor] = useState<string>('50');
+  const [newPessoaEntrega, setNewPessoaEntrega] = useState(todayISO());
+  const [savingPessoa, setSavingPessoa] = useState(false);
+
+  const [buscaPessoa, setBuscaPessoa] = useState('');
+  const [editingCarneId, setEditingCarneId] = useState<string | null>(null);
+  const [editNome, setEditNome] = useState('');
+  const [editTel, setEditTel] = useState('');
+  const [editValor, setEditValor] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [expandQtd, setExpandQtd] = useState('10');
+
+  // --- Estado: Opções Gerais do Site ---
+  const [paroquiaNome, setParoquiaNome] = useState(campanha.paroquiaNome);
+  const [subtituloLocal, setSubtituloLocal] = useState(
+    campanha.subtituloLocal ?? 'Alto do Cruzeiro - Feira - BA',
+  );
+  const [sloganCampanha, setSloganCampanha] = useState(
+    campanha.sloganCampanha ??
+      'Sua fé move montanhas, sua partilha mantém de pé nossa igreja!',
+  );
+  const [campanhaNome, setCampanhaNome] = useState(campanha.nome);
+  const [superadminEmail, setSuperadminEmail] = useState(campanha.superadminEmail ?? '');
+  const [permitirLoginGoogle, setPermitirLoginGoogle] = useState(
+    campanha.permitirLoginGoogle !== false,
+  );
+  const [metaValor, setMetaValor] = useState(String(campanha.metaValor));
+  const [diasAlerta, setDiasAlerta] = useState(String(campanha.diasAlertaAtraso));
+  const [chavePix, setChavePix] = useState(campanha.chavePixOficial);
+  const [painelPublico, setPainelPublico] = useState(campanha.painelPublicoAtivo);
+  const [savingSite, setSavingSite] = useState(false);
+
+  useEffect(() => {
+    setParoquiaNome(campanha.paroquiaNome);
+    setSubtituloLocal(campanha.subtituloLocal ?? 'Alto do Cruzeiro - Feira - BA');
+    setSloganCampanha(
+      campanha.sloganCampanha ??
+        'Sua fé move montanhas, sua partilha mantém de pé nossa igreja!',
+    );
+    setCampanhaNome(campanha.nome);
+    setSuperadminEmail(campanha.superadminEmail ?? '');
+    setPermitirLoginGoogle(campanha.permitirLoginGoogle !== false);
+    setMetaValor(String(campanha.metaValor));
+    setDiasAlerta(String(campanha.diasAlertaAtraso));
+    setChavePix(campanha.chavePixOficial);
+    setPainelPublico(campanha.painelPublicoAtivo);
+  }, [campanha]);
+
+  useEffect(() => {
+    if (!selectedCarneId || !carnesDisponiveis.some((c) => c.id === selectedCarneId)) {
+      setSelectedCarneId(carnesDisponiveis[0]?.id ?? '');
+    }
+  }, [carnesDisponiveis, selectedCarneId]);
+
+  const reloadUsers = async () => {
+    setUsersLoading(true);
+    setUsersError('');
+    try {
+      const list = await fetchManagedUsers(useSupabase, snapshot);
+      setUsers(list);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Erro ao listar usuários.');
+    } finally {
+      setUsersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!useSupabase) {
+      setUsers(snapshot.users ?? []);
+    } else {
+      void reloadUsers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [useSupabase, snapshot.users]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingUser(true);
+    setUsersError('');
+    try {
+      const res = await createManagedUser(
+        useSupabase,
+        snapshot,
+        {
+          email: newUserEmail,
+          password: newUserPassword,
+          nome: newUserNome,
+          role: newUserRole,
+        },
+        actorEmail,
+      );
+      if (useSupabase) {
+        await reloadUsers();
+      } else {
+        onSnapshotChange(res.snapshot);
+      }
+      setNewUserNome('');
+      setNewUserEmail('');
+      setNewUserPassword('');
+      setNewUserRole('operador');
+      onNotify(`Usuário ${res.user.email} criado com sucesso.`);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Erro ao criar usuário.');
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
+  const handleToggleUserActive = async (u: AppUserProfile) => {
+    setUsersError('');
+    try {
+      const res = await updateManagedUser(
+        useSupabase,
+        snapshot,
+        { userId: u.id, ativo: !u.ativo },
+        actorEmail,
+      );
+      if (useSupabase) {
+        setUsers((prev) => prev.map((item) => (item.id === u.id ? res.user : item)));
+      } else {
+        onSnapshotChange(res.snapshot);
+      }
+      onNotify(
+        `Usuário ${u.email} ${!u.ativo ? 'ativado' : 'bloqueado'} com sucesso.`,
+      );
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Erro ao atualizar usuário.');
+    }
+  };
+
+  const handleChangeUserRole = async (u: AppUserProfile, nextRole: UserRole) => {
+    setUsersError('');
+    try {
+      const res = await updateManagedUser(
+        useSupabase,
+        snapshot,
+        { userId: u.id, role: nextRole },
+        actorEmail,
+      );
+      if (useSupabase) {
+        setUsers((prev) => prev.map((item) => (item.id === u.id ? res.user : item)));
+      } else {
+        onSnapshotChange(res.snapshot);
+      }
+      onNotify(`Perfil de ${u.email} alterado para ${nextRole}.`);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Erro ao alterar perfil.');
+    }
+  };
+
+  const handleConfirmResetPassword = async (mode: 'direct' | 'email_link') => {
+    if (!resetTarget) return;
+    setResetSaving(true);
+    setUsersError('');
+    try {
+      const res = await resetManagedUserPassword(
+        useSupabase,
+        snapshot,
+        {
+          userId: resetTarget.id,
+          email: resetTarget.email,
+          newPassword: resetNewPass,
+          mode,
+        },
+        actorEmail,
+      );
+      if (!useSupabase) {
+        onSnapshotChange(res.snapshot);
+      }
+      setResetTarget(null);
+      setResetNewPass('');
+      onNotify(res.message);
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Erro ao resetar senha.');
+    } finally {
+      setResetSaving(false);
+    }
+  };
+
+  const handleAssignNewPerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCarneId || !newPessoaNome.trim()) return;
+    setSavingPessoa(true);
+    try {
+      const numericVal = Number(newPessoaValor.replace(',', '.'));
+      const next = await updateCarne(
+        useSupabase,
+        snapshot,
+        selectedCarneId,
+        {
+          contribuinteNome: newPessoaNome.trim(),
+          telefone: newPessoaTel.trim(),
+          valorSugerido: Number.isFinite(numericVal) && numericVal > 0 ? numericVal : null,
+          dataEntrega: newPessoaEntrega || todayISO(),
+          statusManual: '',
+        },
+        actorEmail,
+      );
+      onSnapshotChange(next);
+      setNewPessoaNome('');
+      setNewPessoaTel('');
+      onNotify('Novo contribuinte adicionado ao carnê.');
+    } finally {
+      setSavingPessoa(false);
+    }
+  };
+
+  const startEditCarneRow = (c: Carne) => {
+    setEditingCarneId(c.id);
+    setEditNome(c.contribuinteNome);
+    setEditTel(c.telefone);
+    setEditValor(c.valorSugerido !== null ? String(c.valorSugerido) : '');
+    setEditStatus(c.statusManual);
+  };
+
+  const saveEditCarneRow = async (c: Carne) => {
+    setSavingPessoa(true);
+    try {
+      const parsedVal = Number(editValor.replace(',', '.'));
+      const next = await updateCarne(
+        useSupabase,
+        snapshot,
+        c.id,
+        {
+          contribuinteNome: editNome.trim(),
+          telefone: editTel.trim(),
+          valorSugerido: editValor.trim() && Number.isFinite(parsedVal) ? parsedVal : null,
+          statusManual: editStatus,
+        },
+        actorEmail,
+      );
+      onSnapshotChange(next);
+      setEditingCarneId(null);
+      onNotify(`Carnê ${formatCarneNumber(c.numero)} atualizado.`);
+    } finally {
+      setSavingPessoa(false);
+    }
+  };
+
+  const handleExpandCarnes = async () => {
+    const qty = Number(expandQtd);
+    if (!Number.isFinite(qty) || qty <= 0) return;
+    setSavingPessoa(true);
+    try {
+      const next = await addExtraCarnesBatch(useSupabase, snapshot, qty, actorEmail);
+      onSnapshotChange(next);
+      onNotify(`Adicionados +${qty} novos carnês ao talão.`);
+    } finally {
+      setSavingPessoa(false);
+    }
+  };
+
+  const handleSaveSiteConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSite(true);
+    try {
+      const patch: Partial<Campanha> = {
+        paroquiaNome: paroquiaNome.trim() || 'Santuário Senhor do Bonfim',
+        subtituloLocal: subtituloLocal.trim() || 'Alto do Cruzeiro - Feira - BA',
+        sloganCampanha: sloganCampanha.trim(),
+        nome: campanhaNome.trim() || 'Campanha para Energia Solar e Refrigeração',
+        superadminEmail: superadminEmail.trim().toLowerCase(),
+        permitirLoginGoogle,
+        metaValor: Number(metaValor) > 0 ? Number(metaValor) : campanha.metaValor,
+        diasAlertaAtraso:
+          Number(diasAlerta) > 0 ? Number(diasAlerta) : campanha.diasAlertaAtraso,
+        chavePixOficial: chavePix.trim(),
+        painelPublicoAtivo: painelPublico,
+      };
+      const next = await updateCampanhaConfig(useSupabase, snapshot, patch, actorEmail);
+      onSnapshotChange(next);
+      onNotify('Todas as configurações do Santuário e do site foram salvas.');
+    } finally {
+      setSavingSite(false);
+    }
+  };
+
+  const carnesFiltrados = useMemo(() => {
+    const q = buscaPessoa.trim().toLowerCase();
+    return carnes.filter((c) => {
+      if (!q) return Boolean(c.contribuinteNome.trim());
+      return (
+        formatCarneNumber(c.numero).includes(q) ||
+        c.contribuinteNome.toLowerCase().includes(q) ||
+        c.telefone.toLowerCase().includes(q)
+      );
+    });
+  }, [carnes, buscaPessoa]);
+
+  return (
+    <div className="space-y-6">
+      {/* Cabeçalho Superadmin */}
+      <section className="overflow-hidden rounded-2xl border border-[#eadfd3] bg-white">
+        <div className="h-1.5 w-full bg-[#f2cb16]" />
+        <div className="flex flex-col gap-4 bg-[#9e321c] px-6 py-5 text-white md:flex-row md:items-center md:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-[#f2cb16]">
+              <ShieldCheck className="h-5 w-5" />
+              <span className="text-xs font-bold tracking-wider uppercase">
+                Painel Superadministrador
+              </span>
+            </div>
+            <h1 className="font-display mt-1 text-2xl font-bold">
+              Controle Total — {campanha.paroquiaNome}
+            </h1>
+            <p className="mt-0.5 text-xs text-amber-100">
+              Gerencie usuários, redefina senhas, cadastre e edite pessoas dos carnês e controle
+              todas as opções do site.
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/20 bg-[#742010] px-4 py-2.5 text-xs">
+            <div className="text-amber-200">E-mail Superadmin configurado:</div>
+            <div className="mt-0.5 font-semibold text-[#f2cb16]">
+              {campanha.superadminEmail || 'Ainda não definido (defina em Opções do Site)'}
+            </div>
+          </div>
+        </div>
+
+        {/* Sub-abas */}
+        <div className="flex flex-wrap gap-2 border-t border-[#eadfd3] bg-[#faf6f0] px-6 py-3">
+          <button
+            type="button"
+            onClick={() => setSubTab('usuarios')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              subTab === 'usuarios'
+                ? 'bg-[#9e321c] text-white'
+                : 'border border-[#d6c5b3] bg-white text-[#2b1410] hover:bg-[#fdf6dc]'
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Usuários e Senhas
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('pessoas')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              subTab === 'pessoas'
+                ? 'bg-[#9e321c] text-white'
+                : 'border border-[#d6c5b3] bg-white text-[#2b1410] hover:bg-[#fdf6dc]'
+            }`}
+          >
+            <Edit3 className="h-4 w-4" />
+            Adicionar e Editar Pessoas no Carnê
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('site')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              subTab === 'site'
+                ? 'bg-[#9e321c] text-white'
+                : 'border border-[#d6c5b3] bg-white text-[#2b1410] hover:bg-[#fdf6dc]'
+            }`}
+          >
+            <Settings className="h-4 w-4" />
+            Todas as Opções do Site
+          </button>
+        </div>
+      </section>
+
+      {!campanha.superadminEmail && (
+        <div className="rounded-xl border border-amber-300 bg-[#fdf6dc] p-4 text-xs text-[#742010]">
+          <strong>Atenção:</strong> Nenhum e-mail oficial de Superadmin foi gravado ainda. Vá na aba{' '}
+          <strong>Todas as Opções do Site</strong> logo acima e salve o seu e-mail Gmail para
+          trancar os acessos administrativos na nuvem.
+        </div>
+      )}
+
+      {/* SUB-ABA 1: USUÁRIOS E SENHAS */}
+      {subTab === 'usuarios' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Criar novo usuário */}
+          <form
+            onSubmit={handleCreateUser}
+            className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-5"
+          >
+            <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+              <UserPlus className="h-5 w-5 text-[#9e321c]" />
+              Criar Novo Usuário
+            </div>
+            <p className="text-xs text-[#6b4c43]">
+              Crie contas com e-mail e senha para colaboradores que não queiram usar conta Google,
+              ou defina permissões de quem entra com Google.
+            </p>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">Nome completo</label>
+              <input
+                type="text"
+                required
+                value={newUserNome}
+                onChange={(e) => setNewUserNome(e.target.value)}
+                placeholder="Ex: Maria da Secretaria"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">E-mail</label>
+              <input
+                type="email"
+                required
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                placeholder="colaborador@gmail.com"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Senha inicial
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Mín. 6 dígitos"
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">Perfil</label>
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                  className="w-full rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                >
+                  <option value="operador">Operador (Edita tudo)</option>
+                  <option value="leitor">Leitor (Só consulta)</option>
+                  <option value="superadmin">Superadmin (Total)</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={creatingUser}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+            >
+              <UserPlus className="h-4 w-4" />
+              {creatingUser ? 'Criando...' : 'Cadastrar Usuário'}
+            </button>
+          </form>
+
+          {/* Lista de usuários + Resetar senha */}
+          <div className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-7">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+                <Users className="h-5 w-5 text-[#9e321c]" />
+                Usuários e Permissões ({users.length})
+              </div>
+              {useSupabase && (
+                <button
+                  type="button"
+                  onClick={reloadUsers}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#d6c5b3] px-2.5 py-1.5 text-xs font-medium text-[#2b1410] hover:bg-[#faf6f0]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${usersLoading ? 'animate-spin' : ''}`} />
+                  Atualizar
+                </button>
+              )}
+            </div>
+
+            {usersError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {usersError}
+              </div>
+            )}
+
+            {resetTarget && (
+              <div className="rounded-xl border border-[#d6942a] bg-[#fdf6dc] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#742010]">
+                    <KeyRound className="h-4 w-4 text-[#9e321c]" />
+                    Resetar senha de: {resetTarget.email}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetTarget(null);
+                      setResetNewPass('');
+                    }}
+                    className="rounded p-1 text-[#6b4c43] hover:bg-amber-200/50"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="password"
+                    minLength={6}
+                    value={resetNewPass}
+                    onChange={(e) => setResetNewPass(e.target.value)}
+                    placeholder="Digite a nova senha (mín. 6 caracteres)"
+                    className="flex-1 rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={resetSaving || resetNewPass.trim().length < 6}
+                    onClick={() => handleConfirmResetPassword('direct')}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Definir nova senha
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resetSaving}
+                    onClick={() => handleConfirmResetPassword('email_link')}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#d6942a] bg-white px-3 py-1.5 text-xs font-semibold text-[#742010] hover:bg-amber-50 disabled:opacity-50"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Enviar link por e-mail
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
+                    <th className="px-3 py-2 font-semibold">Usuário</th>
+                    <th className="px-3 py-2 font-semibold">Login</th>
+                    <th className="px-3 py-2 font-semibold">Perfil</th>
+                    <th className="px-3 py-2 font-semibold">Status</th>
+                    <th className="px-3 py-2 text-right font-semibold">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1e7dc]">
+                  {users.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-6 text-center text-[#6b4c43]">
+                        Nenhum usuário listado ainda. Cadastre um usuário ao lado ou entre com
+                        Google.
+                      </td>
+                    </tr>
+                  ) : (
+                    users.map((u) => {
+                      const isSelf =
+                        u.id === currentUserId ||
+                        u.email.toLowerCase() === actorEmail.toLowerCase();
+                      return (
+                        <tr key={u.id} className="hover:bg-[#faf6f0]/60">
+                          <td className="px-3 py-2.5">
+                            <div className="font-semibold text-[#2b1410]">
+                              {u.nome || u.email.split('@')[0]}
+                            </div>
+                            <div className="text-[11px] text-[#6b4c43]">{u.email}</div>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                u.provider === 'google'
+                                  ? 'bg-sky-100 text-sky-900'
+                                  : 'bg-[#fdf6dc] text-[#742010]'
+                              }`}
+                            >
+                              {u.provider === 'google' ? 'Google' : 'E-mail/Senha'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <select
+                              value={u.role}
+                              disabled={isSelf && u.role === 'superadmin'}
+                              onChange={(e) =>
+                                handleChangeUserRole(u, e.target.value as UserRole)
+                              }
+                              className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-slate-100"
+                            >
+                              <option value="superadmin">Superadmin</option>
+                              <option value="operador">Operador</option>
+                              <option value="leitor">Leitor</option>
+                            </select>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                                u.ativo
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-rose-100 text-rose-900'
+                              }`}
+                            >
+                              {u.ativo ? 'Ativo' : 'Bloqueado'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                title="Resetar senha"
+                                onClick={() => {
+                                  setResetTarget(u);
+                                  setResetNewPass('');
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2 py-1 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                                Senha
+                              </button>
+                              {!isSelf && (
+                                <button
+                                  type="button"
+                                  title={u.ativo ? 'Bloquear acesso' : 'Reativar acesso'}
+                                  onClick={() => handleToggleUserActive(u)}
+                                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium ${
+                                    u.ativo
+                                      ? 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                                      : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.ativo ? (
+                                    <>
+                                      <UserX className="h-3 w-3" />
+                                      Bloquear
+                                    </>
+                                  ) : (
+                                    <>
+                                      <UserCheck className="h-3 w-3" />
+                                      Ativar
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-ABA 2: ADICIONAR NOVAS PESSOAS NO CARNÊ & EDITAR NOMES */}
+      {subTab === 'pessoas' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Adicionar pessoa a um carnê + expandir talão */}
+          <div className="space-y-4 lg:col-span-5">
+            <form
+              onSubmit={handleAssignNewPerson}
+              className="space-y-3.5 rounded-xl border border-[#eadfd3] bg-white p-5"
+            >
+              <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+                <Plus className="h-5 w-5 text-[#9e321c]" />
+                Adicionar Nova Pessoa no Carnê
+              </div>
+              <p className="text-xs text-[#6b4c43]">
+                {carnesDisponiveis.length} carnê(s) disponíveis no momento (de {carnes.length}).
+              </p>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Número do Carnê Disponível
+                </label>
+                <select
+                  value={selectedCarneId}
+                  onChange={(e) => setSelectedCarneId(e.target.value)}
+                  disabled={carnesDisponiveis.length === 0}
+                  className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                >
+                  {carnesDisponiveis.length === 0 ? (
+                    <option value="">Todos os carnês já estão ocupados</option>
+                  ) : (
+                    carnesDisponiveis.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        Carnê Nº {formatCarneNumber(c.numero)} (Disponível)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Nome completo da pessoa / família
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPessoaNome}
+                  onChange={(e) => setNewPessoaNome(e.target.value)}
+                  placeholder="Ex: Maria das Graças Oliveira"
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    WhatsApp / Telefone
+                  </label>
+                  <input
+                    type="text"
+                    value={newPessoaTel}
+                    onChange={(e) => setNewPessoaTel(e.target.value)}
+                    placeholder="(75) 99999-0000"
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Data de entrega
+                  </label>
+                  <input
+                    type="date"
+                    value={newPessoaEntrega}
+                    onChange={(e) => setNewPessoaEntrega(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Valor mensal escolhido (R$)
+                </label>
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {FAIXAS_SUGERIDAS.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setNewPessoaValor(String(v))}
+                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                        newPessoaValor === String(v)
+                          ? 'bg-[#9e321c] text-white'
+                          : 'border border-[#d6c5b3] bg-[#faf6f0] text-[#742010]'
+                      }`}
+                    >
+                      R$ {v}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={newPessoaValor}
+                  onChange={(e) => setNewPessoaValor(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingPessoa || carnesDisponiveis.length === 0}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {savingPessoa ? 'Salvando...' : 'Adicionar Pessoa ao Carnê'}
+              </button>
+            </form>
+
+            {/* Expandir número total de carnês */}
+            <div className="rounded-xl border border-[#eadfd3] bg-white p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-[#742010]">
+                Expandir Quantidade de Carnês do Talão
+              </h3>
+              <p className="text-xs text-[#6b4c43]">
+                Atualmente o sistema possui <strong>{carnes.length}</strong> carnês numerados. Caso
+                precise de mais integrantes além de {carnes.length}, gere novos números aqui:
+              </p>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={expandQtd}
+                  onChange={(e) => setExpandQtd(e.target.value)}
+                  className="w-24 rounded-lg border border-[#d6c5b3] px-3 py-1.5 text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={savingPessoa}
+                  onClick={handleExpandCarnes}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-3 py-1.5 text-xs font-semibold text-[#742010] hover:bg-amber-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Adicionar ao talão
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Lista para editar rapidamente o nome das pessoas do carnê */}
+          <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-7 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-[#742010]">
+                  Editar Nomes e Dados das Pessoas no Carnê
+                </h2>
+                <p className="text-xs text-[#6b4c43]">
+                  Mostrando carnês atribuídos (ou pesquise qualquer número 001..{carnes.length}).
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#6b4c43]" />
+                <input
+                  type="text"
+                  value={buscaPessoa}
+                  onChange={(e) => setBuscaPessoa(e.target.value)}
+                  placeholder="Buscar nº ou nome..."
+                  className="w-full rounded-lg border border-[#d6c5b3] py-1.5 pr-3 pl-9 text-xs focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="max-h-[520px] overflow-y-auto overflow-x-auto border border-[#eadfd3] rounded-lg">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="sticky top-0 bg-[#faf6f0] border-b border-[#eadfd3] text-[#6b4c43]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Carnê</th>
+                    <th className="px-3 py-2 font-semibold">Nome da Pessoa</th>
+                    <th className="px-3 py-2 font-semibold">Telefone</th>
+                    <th className="px-3 py-2 font-semibold">Valor</th>
+                    <th className="px-3 py-2 text-right font-semibold">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1e7dc]">
+                  {carnesFiltrados.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-[#6b4c43]">
+                        Nenhuma pessoa encontrada para este filtro. Adicione uma nova pessoa ao
+                        lado ou digite o número do carnê na busca.
+                      </td>
+                    </tr>
+                  ) : (
+                    carnesFiltrados.map((c) => {
+                      const isEditing = editingCarneId === c.id;
+                      return (
+                        <tr key={c.id} className="hover:bg-[#faf6f0]/70">
+                          <td className="px-3 py-2 font-mono font-bold text-[#9e321c]">
+                            {formatCarneNumber(c.numero)}
+                          </td>
+                          <td className="px-3 py-2">
+                            {isEditing ? (
+                              <div className="space-y-1">
+                                <input
+                                  type="text"
+                                  value={editNome}
+                                  onChange={(e) => setEditNome(e.target.value)}
+                                  className="w-full rounded border border-[#9e321c] px-2 py-1 text-xs"
+                                  placeholder="Nome completo"
+                                />
+                                <select
+                                  value={editStatus}
+                                  onChange={(e) => setEditStatus(e.target.value)}
+                                  className="w-full rounded border border-[#d6c5b3] bg-white px-2 py-1 text-[11px]"
+                                >
+                                  <option value="">Ativo (padrão)</option>
+                                  <option value="Devolvido">Devolvido</option>
+                                  <option value="Desistência">Desistência</option>
+                                  <option value="Cancelado">Cancelado</option>
+                                </select>
+                              </div>
+                            ) : (
+                              <div>
+                                <div className="font-medium text-[#2b1410]">
+                                  {c.contribuinteNome || '(Disponível)'}
+                                </div>
+                                {c.statusManual && (
+                                  <span className="text-[10px] font-semibold text-amber-800">
+                                    Status: {c.statusManual}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={editTel}
+                                onChange={(e) => setEditTel(e.target.value)}
+                                className="w-32 rounded border border-[#d6c5b3] px-2 py-1 text-xs"
+                              />
+                            ) : (
+                              c.telefone || '—'
+                            )}
+                          </td>
+                          <td className="px-3 py-2 tabular-nums">
+                            {isEditing ? (
+                              <input
+                                type="number"
+                                value={editValor}
+                                onChange={(e) => setEditValor(e.target.value)}
+                                className="w-20 rounded border border-[#d6c5b3] px-2 py-1 text-xs"
+                              />
+                            ) : c.valorSugerido !== null ? (
+                              `R$ ${c.valorSugerido.toFixed(0)}`
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {isEditing ? (
+                              <div className="inline-flex gap-1">
+                                <button
+                                  type="button"
+                                  disabled={savingPessoa}
+                                  onClick={() => saveEditCarneRow(c)}
+                                  className="inline-flex items-center gap-1 rounded bg-[#9e321c] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#742010]"
+                                >
+                                  <Save className="h-3 w-3" />
+                                  Salvar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCarneId(null)}
+                                  className="rounded border border-[#d6c5b3] px-2 py-1 text-[11px]"
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => startEditCarneRow(c)}
+                                className="inline-flex items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                                Editar nome
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-ABA 3: TODAS AS OPÇÕES DO SITE */}
+      {subTab === 'site' && (
+        <form
+          onSubmit={handleSaveSiteConfig}
+          className="rounded-xl border border-[#eadfd3] bg-white p-6 space-y-5"
+        >
+          <div className="flex items-center justify-between border-b border-[#eadfd3] pb-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#742010]">
+                Configurações Gerais do Site e Autenticação
+              </h2>
+              <p className="text-xs text-[#6b4c43]">
+                Todas as alterações refletem no cabeçalho, tela de login, exportações e painel
+                público.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={savingSite}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" />
+              {savingSite ? 'Salvando...' : 'Salvar Todas as Opções'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Nome da Instituição / Santuário
+              </label>
+              <input
+                type="text"
+                value={paroquiaNome}
+                onChange={(e) => setParoquiaNome(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Subtítulo / Localidade
+              </label>
+              <input
+                type="text"
+                value={subtituloLocal}
+                onChange={(e) => setSubtituloLocal(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Nome da Campanha
+              </label>
+              <input
+                type="text"
+                value={campanhaNome}
+                onChange={(e) => setCampanhaNome(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Slogan / Frase do Carnê
+              </label>
+              <input
+                type="text"
+                value={sloganCampanha}
+                onChange={(e) => setSloganCampanha(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                E-mail do Superadministrador (Google ou E-mail)
+              </label>
+              <input
+                type="email"
+                value={superadminEmail}
+                onChange={(e) => setSuperadminEmail(e.target.value)}
+                placeholder="seu-email@gmail.com"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Chave Pix Oficial do Santuário
+              </label>
+              <input
+                type="text"
+                value={chavePix}
+                onChange={(e) => setChavePix(e.target.value)}
+                placeholder="CNPJ, telefone ou e-mail Pix"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Meta da Campanha (R$)
+              </label>
+              <input
+                type="number"
+                min={1000}
+                step="100"
+                value={metaValor}
+                onChange={(e) => setMetaValor(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Dias sem pagar para considerar Atrasado
+              </label>
+              <input
+                type="number"
+                min={10}
+                max={90}
+                value={diasAlerta}
+                onChange={(e) => setDiasAlerta(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-2">
+            <label className="flex items-start gap-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3.5 text-xs text-[#2b1410]">
+              <input
+                type="checkbox"
+                checked={permitirLoginGoogle}
+                onChange={(e) => setPermitirLoginGoogle(e.target.checked)}
+                className="mt-0.5 rounded border-[#d6c5b3] text-[#9e321c]"
+              />
+              <span>
+                <strong>Login com Conta Google habilitado</strong>
+                <span className="block text-[#6b4c43]">
+                  Exibe o botão Entrar com Google e permite que novos colaboradores acessem com
+                  suas contas Google.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3.5 text-xs text-[#2b1410]">
+              <input
+                type="checkbox"
+                checked={painelPublico}
+                onChange={(e) => setPainelPublico(e.target.checked)}
+                className="mt-0.5 rounded border-[#d6c5b3] text-[#9e321c]"
+              />
+              <span>
+                <strong>Painel Público de Transparência ativo</strong>
+                <span className="block text-[#6b4c43]">
+                  Exibe o termômetro e a prestação de contas agregada (sem nomes) para os fiéis.
+                </span>
+              </span>
+            </label>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
