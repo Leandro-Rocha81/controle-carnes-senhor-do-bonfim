@@ -453,7 +453,7 @@ export function AdministracaoView({
               despesas.map((d) => (
                 <div
                   key={d.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs"
+                  className="flex flex-col justify-between gap-2 px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:gap-3"
                 >
                   <div>
                     <div className="font-semibold text-slate-800">
@@ -519,7 +519,7 @@ export function AdministracaoView({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
                 Meta (R$)

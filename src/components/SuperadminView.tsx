@@ -431,7 +431,7 @@ export function SuperadminView({
         </div>
 
         {/* Sub-abas */}
-        <div className="flex flex-wrap gap-2 border-t border-[#eadfd3] bg-[#faf6f0] px-6 py-3">
+        <div className="flex flex-wrap gap-2 border-t border-[#eadfd3] bg-[#faf6f0] px-4 py-3 sm:px-6">
           <button
             type="button"
             onClick={() => setSubTab('usuarios')}
@@ -576,7 +576,7 @@ export function SuperadminView({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                   Senha inicial
@@ -691,7 +691,108 @@ export function SuperadminView({
               </div>
             )}
 
-            <div className="overflow-x-auto">
+            {/* Cartões Responsivos de Usuários (<1024px) */}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+              {users.length === 0 ? (
+                <div className="col-span-full rounded-xl border border-[#eadfd3] bg-[#faf6f0]/50 px-3 py-6 text-center text-xs text-[#6b4c43]">
+                  Nenhum usuário listado ainda. Cadastre um usuário ao lado ou entre com Google.
+                </div>
+              ) : (
+                users.map((u) => {
+                  const isSelf =
+                    u.id === currentUserId ||
+                    u.email.toLowerCase() === actorEmail.toLowerCase();
+                  return (
+                    <div
+                      key={`card-user-${u.id}`}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-[#eadfd3] bg-[#faf6f0]/40 p-3.5 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#2b1410]">
+                            {u.nome || u.email.split('@')[0]}
+                          </div>
+                          <div className="truncate text-[11px] text-[#6b4c43]">{u.email}</div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            u.ativo
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : 'bg-rose-100 text-rose-900'
+                          }`}
+                        >
+                          {u.ativo ? 'Ativo' : 'Bloqueado'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            u.provider === 'google'
+                              ? 'bg-sky-100 text-sky-900'
+                              : 'bg-[#fdf6dc] text-[#742010]'
+                          }`}
+                        >
+                          {u.provider === 'google' ? 'Google' : 'E-mail/Senha'}
+                        </span>
+                        <select
+                          value={u.role}
+                          disabled={isSelf && u.role === 'superadmin'}
+                          onChange={(e) =>
+                            handleChangeUserRole(u, e.target.value as UserRole)
+                          }
+                          aria-label={`Perfil de ${u.email}`}
+                          className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-slate-100"
+                        >
+                          <option value="superadmin">Superadmin</option>
+                          <option value="operador">Operador</option>
+                          <option value="leitor">Leitor</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[#eadfd3] pt-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(u);
+                            setResetNewPass('');
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                        >
+                          <KeyRound className="h-3 w-3" />
+                          Resetar senha
+                        </button>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserActive(u)}
+                            className={`inline-flex items-center gap-1 rounded px-2.5 py-1.5 text-[11px] font-medium ${
+                              u.ativo
+                                ? 'border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                                : 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {u.ativo ? (
+                              <>
+                                <UserX className="h-3 w-3" />
+                                Bloquear
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="h-3 w-3" />
+                                Ativar
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto lg:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
@@ -864,7 +965,7 @@ export function SuperadminView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                     WhatsApp / Telefone
@@ -939,7 +1040,7 @@ export function SuperadminView({
                 Atualmente o sistema possui <strong>{carnes.length}</strong> carnês numerados. Caso
                 precise de mais integrantes além de {carnes.length}, gere novos números aqui:
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="number"
                   min={1}
@@ -984,7 +1085,116 @@ export function SuperadminView({
               </div>
             </div>
 
-            <div className="max-h-[520px] overflow-y-auto overflow-x-auto border border-[#eadfd3] rounded-lg">
+            {/* Cartões Responsivos Pessoas no Carnê (<1024px) */}
+            <div className="max-h-[520px] space-y-2.5 overflow-y-auto lg:hidden">
+              {carnesFiltrados.length === 0 ? (
+                <div className="rounded-lg border border-[#eadfd3] bg-[#faf6f0]/50 px-4 py-8 text-center text-xs text-[#6b4c43]">
+                  Nenhuma pessoa encontrada para este filtro. Adicione uma nova pessoa ao lado ou
+                  digite o número do carnê na busca.
+                </div>
+              ) : (
+                carnesFiltrados.map((c) => {
+                  const isEditing = editingCarneId === c.id;
+                  return (
+                    <div
+                      key={`card-pessoa-${c.id}`}
+                      className="rounded-xl border border-[#eadfd3] bg-[#faf6f0]/40 p-3 text-xs space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-[#9e321c]">
+                          Carnê {formatCarneNumber(c.numero)}
+                        </span>
+                        {!isEditing && (
+                          <span className="tabular-nums font-semibold text-[#742010]">
+                            {c.valorSugerido !== null ? `R$ ${c.valorSugerido.toFixed(0)}` : '—'}
+                          </span>
+                        )}
+                      </div>
+
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <input
+                            type="text"
+                            value={editNome}
+                            onChange={(e) => setEditNome(e.target.value)}
+                            className="w-full rounded border border-[#9e321c] bg-white px-2.5 py-1.5 text-xs"
+                            placeholder="Nome completo"
+                          />
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <input
+                              type="text"
+                              value={editTel}
+                              onChange={(e) => setEditTel(e.target.value)}
+                              placeholder="Telefone"
+                              className="w-full rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <input
+                              type="number"
+                              value={editValor}
+                              onChange={(e) => setEditValor(e.target.value)}
+                              placeholder="Mensal (R$)"
+                              className="w-full rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs"
+                            />
+                            <select
+                              value={editStatus}
+                              onChange={(e) => setEditStatus(e.target.value)}
+                              className="w-full rounded border border-[#d6c5b3] bg-white px-2 py-1.5 text-xs"
+                            >
+                              <option value="">Ativo (padrão)</option>
+                              <option value="Devolvido">Devolvido</option>
+                              <option value="Desistência">Desistência</option>
+                              <option value="Cancelado">Cancelado</option>
+                            </select>
+                          </div>
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingCarneId(null)}
+                              className="rounded border border-[#d6c5b3] bg-white px-3 py-1 text-xs"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingPessoa}
+                              onClick={() => saveEditCarneRow(c)}
+                              className="inline-flex items-center gap-1 rounded bg-[#9e321c] px-3 py-1 text-xs font-semibold text-white hover:bg-[#742010]"
+                            >
+                              <Save className="h-3 w-3" />
+                              Salvar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-[#2b1410]">
+                              {c.contribuinteNome || '(Disponível)'}
+                            </div>
+                            <div className="text-[11px] text-[#6b4c43]">{c.telefone || 'Sem telefone'}</div>
+                            {c.statusManual && (
+                              <span className="text-[10px] font-semibold text-amber-800">
+                                Status: {c.statusManual}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => startEditCarneRow(c)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                            Editar
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden max-h-[520px] overflow-y-auto overflow-x-auto rounded-lg border border-[#eadfd3] lg:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="sticky top-0 bg-[#faf6f0] border-b border-[#eadfd3] text-[#6b4c43]">
                   <tr>

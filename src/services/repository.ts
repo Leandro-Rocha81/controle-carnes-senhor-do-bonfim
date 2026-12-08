@@ -464,6 +464,82 @@ export async function updateCarne(
   return next;
 }
 
+export async function removeContribuinteFromCarne(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  carneId: string,
+  removeLancamentos: boolean,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  const target = current.carnes.find((c) => c.id === carneId);
+  if (!target) throw new Error('Carnê não encontrado.');
+  const nomeAnterior = target.contribuinteNome || `Carnê ${formatCarneNumber(target.numero)}`;
+
+  if (useSupabase && supabase) {
+    if (removeLancamentos) {
+      const { error: delLancErr } = await supabase
+        .from('lancamentos_carnes')
+        .delete()
+        .eq('carne_id', carneId);
+      if (delLancErr) throw new Error(delLancErr.message);
+    }
+
+    const { error } = await supabase
+      .from('carnes')
+      .update({
+        contribuinte_nome: null,
+        telefone: null,
+        valor_sugerido: null,
+        data_entrega: null,
+        status_manual: null,
+        observacoes: null,
+      })
+      .eq('id', carneId);
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      entidade: 'carne',
+      entidadeId: carneId,
+      acao: 'EXCLUIR_CONTRIBUINTE',
+      resumo: `Contribuinte removido do Carnê ${formatCarneNumber(target.numero)} (${nomeAnterior})${removeLancamentos ? ' com estorno de parcelas' : ''}`,
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    carnes: current.carnes.map((c) =>
+      c.id === carneId
+        ? {
+            ...c,
+            contribuinteNome: '',
+            telefone: '',
+            valorSugerido: null,
+            dataEntrega: '',
+            statusManual: '',
+            observacoes: '',
+          }
+        : c,
+    ),
+    lancamentos: removeLancamentos
+      ? current.lancamentos.filter((l) => l.carneId !== carneId)
+      : current.lancamentos,
+  };
+
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    entidade: 'carne',
+    entidadeId: carneId,
+    acao: 'EXCLUIR_CONTRIBUINTE',
+    resumo: `Contribuinte removido do Carnê ${formatCarneNumber(target.numero)} (${nomeAnterior})${removeLancamentos ? ' com estorno de parcelas' : ''}`,
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
 export async function createLancamentos(
   useSupabase: boolean,
   current: AppStateSnapshot,

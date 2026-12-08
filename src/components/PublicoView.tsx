@@ -33,7 +33,7 @@ export function PublicoView({
   return (
     <div className="min-h-screen bg-[#faf6f0] px-4 py-8">
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBackToTreasury}
@@ -69,7 +69,7 @@ export function PublicoView({
                     {campanha.subtituloLocal}
                   </div>
                 )}
-                <h1 className="font-display mt-1.5 text-3xl font-bold text-[#f2cb16]">
+                <h1 className="font-display mt-1.5 text-2xl font-bold text-[#f2cb16] sm:text-3xl">
                   {campanha.nome}
                 </h1>
               </div>
@@ -164,29 +164,31 @@ export function PublicoView({
           <h2 className="text-base font-semibold text-[#742010]">
             Evolução das 12 parcelas dos carnês
           </h2>
-          <div className="mt-5 grid grid-cols-12 items-end gap-2" style={{ minHeight: 150 }}>
-            {resumo.arrecadacaoPorParcela.map((item) => {
-              const h =
-                item.valorArrecadado > 0
-                  ? Math.max(8, (item.valorArrecadado / maxParcela) * 100)
-                  : 4;
-              return (
-                <div key={item.parcela} className="flex h-36 flex-col items-center justify-end gap-1">
-                  <span className="tabular-nums text-[10px] text-[#6b4c43]">
-                    {item.qtdPagas > 0 ? item.qtdPagas : ''}
-                  </span>
-                  <div className="flex w-full flex-1 items-end">
-                    <div
-                      className={`w-full rounded-t ${item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-[#eadfd3]'}`}
-                      style={{ height: `${h}%` }}
-                    />
+          <div className="mt-5 overflow-x-auto pb-1">
+            <div className="grid min-w-[360px] grid-cols-12 items-end gap-2 sm:min-w-0" style={{ minHeight: 150 }}>
+              {resumo.arrecadacaoPorParcela.map((item) => {
+                const h =
+                  item.valorArrecadado > 0
+                    ? Math.max(8, (item.valorArrecadado / maxParcela) * 100)
+                    : 4;
+                return (
+                  <div key={item.parcela} className="flex h-36 flex-col items-center justify-end gap-1">
+                    <span className="tabular-nums text-[10px] text-[#6b4c43]">
+                      {item.qtdPagas > 0 ? item.qtdPagas : ''}
+                    </span>
+                    <div className="flex w-full flex-1 items-end">
+                      <div
+                        className={`w-full rounded-t ${item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-[#eadfd3]'}`}
+                        style={{ height: `${h}%` }}
+                      />
+                    </div>
+                    <span className="tabular-nums text-xs font-medium text-[#6b4c43]">
+                      {String(item.parcela).padStart(2, '0')}
+                    </span>
                   </div>
-                  <span className="tabular-nums text-xs font-medium text-[#6b4c43]">
-                    {String(item.parcela).padStart(2, '0')}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </section>
       </div>

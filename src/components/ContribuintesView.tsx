@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   Edit3,
@@ -7,6 +8,7 @@ import {
   Phone,
   Plus,
   Search,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -31,6 +33,7 @@ interface ContribuintesViewProps {
   carnes: CarneComputado[];
   readOnly?: boolean;
   onSaveCarne: (carneId: string, patch: Partial<Carne>) => Promise<void>;
+  onRemoveContribuinte?: (carneId: string, removeLancamentos: boolean) => Promise<void>;
   onOpenBaixa: (carneId: string) => void;
 }
 
@@ -47,6 +50,7 @@ export function ContribuintesView({
   carnes,
   readOnly = false,
   onSaveCarne,
+  onRemoveContribuinte,
   onOpenBaixa,
 }: ContribuintesViewProps) {
   const carnesDisponiveis = useMemo(
@@ -80,6 +84,24 @@ export function ContribuintesView({
   const [editEntrega, setEditEntrega] = useState('');
   const [editStatus, setEditStatus] = useState('');
   const [editObs, setEditObs] = useState('');
+  const [deletingTarget, setDeletingTarget] = useState<CarneComputado | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleConfirmDelete = async (removeLancamentos: boolean) => {
+    if (!deletingTarget || !onRemoveContribuinte || readOnly) return;
+    setDeleting(true);
+    try {
+      const targetNome =
+        deletingTarget.contribuinteNome || `Carnê ${deletingTarget.numeroFormatado}`;
+      await onRemoveContribuinte(deletingTarget.id, removeLancamentos);
+      setDeletingTarget(null);
+      setFeedback(
+        `Contribuinte "${targetNome}" excluído e carnê ${deletingTarget.numeroFormatado} liberado.`,
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     if (!selectedCarneId || !carnesDisponiveis.some((c) => c.id === selectedCarneId)) {
@@ -524,7 +546,109 @@ export function ContribuintesView({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-[#eadfd3]">
+        {/* Mobile Cards (< 768px) */}
+        <div className="space-y-3 md:hidden">
+          {filtrados.length === 0 ? (
+            <div className="rounded-lg border border-[#eadfd3] px-4 py-8 text-center text-xs text-[#6b4c43]">
+              Nenhum contribuinte encontrado para os filtros aplicados.
+            </div>
+          ) : (
+            filtrados.map((c) => {
+              const waUrl = c.telefone
+                ? buildWhatsAppUrl(
+                    c.telefone,
+                    `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
+                  )
+                : null;
+              return (
+                <div
+                  key={c.id}
+                  className="rounded-xl border border-[#eadfd3] bg-[#faf6f0]/60 p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-[#9e321c] px-2 py-0.5 font-mono text-xs font-bold text-white">
+                          {c.numeroFormatado}
+                        </span>
+                        <span className="truncate text-sm font-bold text-[#2b1410]">
+                          {c.contribuinteNome || '(Carnê livre)'}
+                        </span>
+                      </div>
+                      {c.observacoes && (
+                        <p className="mt-1 text-[11px] text-[#6b4c43]">{c.observacoes}</p>
+                      )}
+                    </div>
+                    <StatusBadge label={c.statusCalculado} categoria={c.statusCategoria} />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs text-[#6b4c43]">
+                    <div>
+                      Mensal:{' '}
+                      <strong className="tabular-nums text-[#742010]">
+                        {c.valorSugerido !== null ? formatCurrency(c.valorSugerido) : '—'}
+                      </strong>
+                    </div>
+                    <div className="text-right">
+                      Pago:{' '}
+                      <strong className="tabular-nums text-[#9e321c]">
+                        {formatCurrency(c.totalPago)} ({c.parcelasPagas}/{campanha.totalParcelas})
+                      </strong>
+                    </div>
+                    <div>Entrega: {c.dataEntrega ? formatDateBR(c.dataEntrega) : '—'}</div>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span>{c.telefone || 'Sem fone'}</span>
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded bg-emerald-50 p-1 text-emerald-700"
+                          title="WhatsApp"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {!readOnly && (
+                    <div className="flex flex-wrap gap-2 border-t border-[#eadfd3] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(c)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#742010]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenBaixa(c.id)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-2.5 py-1.5 text-xs font-semibold text-white"
+                      >
+                        + Baixa
+                      </button>
+                      {onRemoveContribuinte && c.contribuinteNome.trim() && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingTarget(c)}
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Tabela Tablet/Desktop */}
+        <div className="hidden overflow-x-auto rounded-lg border border-[#eadfd3] md:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
@@ -642,6 +766,17 @@ export function ContribuintesView({
                             >
                               + Baixa
                             </button>
+                            {onRemoveContribuinte && c.contribuinteNome.trim() && (
+                              <button
+                                type="button"
+                                onClick={() => setDeletingTarget(c)}
+                                title="Excluir contribuinte"
+                                className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-800 hover:bg-rose-100"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Excluir
+                              </button>
+                            )}
                           </div>
                         </td>
                       )}
@@ -683,7 +818,7 @@ export function ContribuintesView({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                     Telefone / WhatsApp
@@ -710,7 +845,7 @@ export function ContribuintesView({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                     Data de entrega
@@ -768,6 +903,89 @@ export function ContribuintesView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal de Confirmação de Exclusão de Contribuinte */}
+      {deletingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+            <div className="flex items-center justify-between bg-rose-700 px-5 py-4 text-white">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-200" />
+                <h2 className="font-display text-lg font-bold">
+                  Excluir Contribuinte
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeletingTarget(null)}
+                className="rounded p-1 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5 text-xs text-[#2b1410]">
+              <p className="text-sm">
+                Remover <strong>{deletingTarget.contribuinteNome}</strong> do{' '}
+                <strong>Carnê Nº {deletingTarget.numeroFormatado}</strong>?
+              </p>
+
+              {deletingTarget.parcelasPagas > 0 ? (
+                <div className="space-y-3 rounded-xl border border-amber-300 bg-[#fdf6dc] p-3.5 text-[#742010]">
+                  <p>
+                    <strong>Atenção:</strong> este carnê já possui{' '}
+                    <strong>{deletingTarget.parcelasPagas} parcela(s) paga(s)</strong> no valor
+                    total de <strong>{formatCurrency(deletingTarget.totalPago)}</strong>.
+                  </p>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleConfirmDelete(true)}
+                      className="w-full rounded-lg bg-rose-700 px-3 py-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                    >
+                      {deleting
+                        ? 'Excluindo...'
+                        : 'Excluir contribuinte e apagar também os pagamentos deste carnê'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleConfirmDelete(false)}
+                      className="w-full rounded-lg border border-[#d6942a] bg-white px-3 py-2 font-semibold text-[#742010] hover:bg-amber-50 disabled:opacity-50"
+                    >
+                      Remover só os dados da pessoa (manter pagamentos já feitos no caixa)
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[#6b4c43]">
+                    O cadastro será removido e o Carnê Nº{' '}
+                    <strong>{deletingTarget.numeroFormatado}</strong> voltará a ficar{' '}
+                    <strong>Disponível</strong> para outra pessoa.
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDeletingTarget(null)}
+                      className="rounded-lg border border-[#d6c5b3] px-4 py-2 font-semibold text-[#2b1410]"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => void handleConfirmDelete(false)}
+                      className="rounded-lg bg-rose-700 px-4 py-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                    >
+                      {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

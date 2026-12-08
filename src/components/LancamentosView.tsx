@@ -19,6 +19,7 @@ import {
 interface LancamentosViewProps {
   lancamentos: LancamentoCarne[];
   carnes: CarneComputado[];
+  readOnly?: boolean;
   onOpenBaixa: () => void;
   onToggleConferido: (id: string, conferido: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -27,6 +28,7 @@ interface LancamentosViewProps {
 export function LancamentosView({
   lancamentos,
   carnes,
+  readOnly = false,
   onOpenBaixa,
   onToggleConferido,
   onDelete,
@@ -87,20 +89,22 @@ export function LancamentosView({
             Diário de Lançamentos dos Carnês
           </h1>
           <p className="text-xs text-slate-500">
-            Pagamentos de parcelas (01 a 12) vinculados aos carnês 001 a 100
+            Pagamentos de parcelas (01 a 12) vinculados aos carnês da campanha
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onOpenBaixa}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010]"
-        >
-          <Plus className="h-4 w-4" />
-          Novo lançamento
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onOpenBaixa}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010]"
+          >
+            <Plus className="h-4 w-4" />
+            Novo lançamento
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
           <div className="text-xs text-slate-500">Total Carnês</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-[#9e321c]">
@@ -127,7 +131,7 @@ export function LancamentosView({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-[#eadfd3] bg-white p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#eadfd3] bg-white p-4 lg:flex-row lg:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
@@ -138,26 +142,155 @@ export function LancamentosView({
             className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#9e321c] focus:outline-none"
           />
         </div>
-        <select
-          value={formaFilter}
-          onChange={(e) => setFormaFilter(e.target.value as 'todas' | 'Pix' | 'Dinheiro')}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="todas">Pix e Dinheiro</option>
-          <option value="Pix">Somente Pix</option>
-          <option value="Dinheiro">Somente Dinheiro</option>
-        </select>
-        <select
-          value={conferenciaFilter}
-          onChange={(e) => setConferenciaFilter(e.target.value as 'todos' | 'pendentes')}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-        >
-          <option value="todos">Todos os status de caixa</option>
-          <option value="pendentes">Pendentes de conferência</option>
-        </select>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center">
+          <select
+            value={formaFilter}
+            onChange={(e) => setFormaFilter(e.target.value as 'todas' | 'Pix' | 'Dinheiro')}
+            aria-label="Filtrar por forma de repasse"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="todas">Pix e Dinheiro</option>
+            <option value="Pix">Somente Pix</option>
+            <option value="Dinheiro">Somente Dinheiro</option>
+          </select>
+          <select
+            value={conferenciaFilter}
+            onChange={(e) => setConferenciaFilter(e.target.value as 'todos' | 'pendentes')}
+            aria-label="Filtrar por status de conferência"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="todos">Todos os status de caixa</option>
+            <option value="pendentes">Pendentes de conferência</option>
+          </select>
+        </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-[#eadfd3] bg-white">
+      {/* Cartões Responsivos para Celular e Tablet (<1024px) */}
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+        {filtered.length === 0 ? (
+          <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-sm text-slate-500">
+            Nenhum lançamento encontrado.
+          </div>
+        ) : (
+          filtered.map((l) => {
+            const carne = carneById.get(l.carneId);
+            return (
+              <div
+                key={`card-${l.id}`}
+                className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#eadfd3] bg-white p-4 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="tabular-nums font-semibold text-slate-500">
+                        {formatSeqId(l.codigoSequencial)}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span className="tabular-nums font-bold text-[#9e321c]">
+                        Carnê {formatCarneNumber(l.numeroCarne)}
+                      </span>
+                      <span className="tabular-nums rounded bg-[#faf6f0] px-1.5 py-0.5 text-[11px] font-medium text-[#742010]">
+                        Parc. {String(l.numeroParcela).padStart(2, '0')}
+                      </span>
+                    </div>
+                    <div className="mt-1 truncate text-sm font-semibold text-slate-800">
+                      {carne?.contribuinteNome || (
+                        <span className="font-normal italic text-slate-400">Sem nome</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="tabular-nums text-base font-bold text-[#9e321c]">
+                      {formatCurrency(l.valorPago)}
+                    </div>
+                    <div className="tabular-nums text-[11px] text-slate-500">
+                      {formatDateBR(l.dataPagamento)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                  <span
+                    className={`inline-flex rounded-md px-2 py-0.5 font-medium ${
+                      l.formaRepasse === 'Pix'
+                        ? 'bg-teal-50 text-teal-800'
+                        : 'bg-emerald-50 text-emerald-800'
+                    }`}
+                  >
+                    {l.formaRepasse}
+                  </span>
+                  <span>Por: {l.recebidoPor || '—'}</span>
+                  {l.comprovantePixId && (
+                    <span className="text-[11px] text-slate-400">
+                      ID: {l.comprovantePixId}
+                    </span>
+                  )}
+                  {l.comprovantePath && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAttachment(l.comprovantePath)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#b54128] hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Ver anexo
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() =>
+                      onToggleConferido(l.id, !l.conferidoTesouraria)
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium disabled:opacity-80 ${
+                      l.conferidoTesouraria
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    }`}
+                  >
+                    {l.conferidoTesouraria ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Conferido
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="h-3.5 w-3.5" />
+                        {readOnly ? 'A conferir' : 'Conferir'}
+                      </>
+                    )}
+                  </button>
+
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Estornar Parcela ${l.numeroParcela} do Carnê ${formatCarneNumber(l.numeroCarne)} (${formatCurrency(l.valorPago)})?`,
+                          )
+                        ) {
+                          void onDelete(l.id);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                      title="Estornar lançamento"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Estornar
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Tabela Desktop (>=1024px) */}
+      <div className="hidden overflow-hidden rounded-xl border border-[#eadfd3] bg-white lg:block">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
@@ -171,7 +304,7 @@ export function LancamentosView({
                 <th className="px-3 py-2.5">Repasse</th>
                 <th className="px-3 py-2.5">Recebido por / Pix</th>
                 <th className="px-3 py-2.5">Caixa</th>
-                <th className="px-3 py-2.5 text-right">Ações</th>
+                {!readOnly && <th className="px-3 py-2.5 text-right">Ações</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -238,10 +371,11 @@ export function LancamentosView({
                       <td className="px-3 py-2.5">
                         <button
                           type="button"
+                          disabled={readOnly}
                           onClick={() =>
                             onToggleConferido(l.id, !l.conferidoTesouraria)
                           }
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-80 ${
                             l.conferidoTesouraria
                               ? 'bg-emerald-50 text-emerald-800'
                               : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
@@ -255,29 +389,31 @@ export function LancamentosView({
                           ) : (
                             <>
                               <Clock className="h-3.5 w-3.5" />
-                              Conferir
+                              {readOnly ? 'A conferir' : 'Conferir'}
                             </>
                           )}
                         </button>
                       </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Estornar Parcela ${l.numeroParcela} do Carnê ${formatCarneNumber(l.numeroCarne)} (${formatCurrency(l.valorPago)})?`,
-                              )
-                            ) {
-                              void onDelete(l.id);
-                            }
-                          }}
-                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                          title="Estornar lançamento"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
+                      {!readOnly && (
+                        <td className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Estornar Parcela ${l.numeroParcela} do Carnê ${formatCarneNumber(l.numeroCarne)} (${formatCurrency(l.valorPago)})?`,
+                                )
+                              ) {
+                                void onDelete(l.id);
+                              }
+                            }}
+                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                            title="Estornar lançamento"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

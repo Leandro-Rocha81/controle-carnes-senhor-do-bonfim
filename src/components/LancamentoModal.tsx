@@ -177,7 +177,7 @@ export function LancamentoModal({
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
-              Carnê (001 a 100)
+              Carnê (001 a {String(carnes.length || 100).padStart(3, '0')})
             </label>
             <select
               value={selectedCarneId}
@@ -208,7 +208,7 @@ export function LancamentoModal({
                   {selectedParcelas.length} selecionada(s)
                 </span>
               </div>
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
                 {Array.from({ length: 12 }, (_, idx) => {
                   const pNum = idx + 1;
                   const alreadyPaid = (selectedCarne.parcelasValores[idx] ?? 0) > 0;
@@ -374,7 +374,7 @@ export function LancamentoModal({
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg bg-[#faf6f0] px-4 py-3">
+          <div className="flex flex-col gap-1 rounded-lg bg-[#faf6f0] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm text-slate-600">
               Total deste lançamento ({selectedParcelas.length} parcela{selectedParcelas.length === 1 ? '' : 's'})
             </span>
@@ -383,7 +383,7 @@ export function LancamentoModal({
             </span>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-end">
             <button
               type="button"
               onClick={onClose}
@@ -394,7 +394,7 @@ export function LancamentoModal({
             <button
               type="submit"
               disabled={submitting || selectedParcelas.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
               {submitting ? 'Salvando...' : `Confirmar baixa (${formatCarneNumber(selectedCarne?.numero ?? 0)})`}

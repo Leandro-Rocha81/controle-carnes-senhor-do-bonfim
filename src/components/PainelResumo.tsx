@@ -389,7 +389,7 @@ export function PainelResumo({
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 <tr>
                   <td className="py-2.5 pr-3 font-medium text-slate-800">
-                    Carnês (001 a 100)
+                    Carnês (001 a {String(campanha.qtdCarnes || 100).padStart(3, '0')})
                   </td>
                   <td className="px-3 py-2.5 text-right">{formatCurrency(resumo.carnesPix)}</td>
                   <td className="px-3 py-2.5 text-right">{formatCurrency(resumo.carnesDinheiro)}</td>
@@ -575,35 +575,37 @@ export function PainelResumo({
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-12 items-end gap-2 sm:gap-3" style={{ minHeight: 168 }}>
-          {resumo.arrecadacaoPorParcela.map((item) => {
-            const heightPct =
-              item.valorArrecadado > 0
-                ? Math.max(8, (item.valorArrecadado / maxParcelaValor) * 100)
-                : 4;
-            return (
-              <div
-                key={item.parcela}
-                className="flex h-40 flex-col items-center justify-end gap-1.5"
-                title={`${item.label}: ${item.qtdPagas} pagas (${formatCurrency(item.valorArrecadado)})`}
-              >
-                <span className="tabular-nums text-[10px] font-medium text-slate-600">
-                  {item.qtdPagas > 0 ? item.qtdPagas : ''}
-                </span>
-                <div className="flex w-full flex-1 items-end">
-                  <div
-                    className={`w-full rounded-t-md transition-all ${
-                      item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-slate-200'
-                    }`}
-                    style={{ height: `${heightPct}%` }}
-                  />
+        <div className="mt-5 overflow-x-auto pb-1">
+          <div className="grid min-w-[380px] grid-cols-12 items-end gap-2 sm:min-w-0 sm:gap-3" style={{ minHeight: 168 }}>
+            {resumo.arrecadacaoPorParcela.map((item) => {
+              const heightPct =
+                item.valorArrecadado > 0
+                  ? Math.max(8, (item.valorArrecadado / maxParcelaValor) * 100)
+                  : 4;
+              return (
+                <div
+                  key={item.parcela}
+                  className="flex h-40 flex-col items-center justify-end gap-1.5"
+                  title={`${item.label}: ${item.qtdPagas} pagas (${formatCurrency(item.valorArrecadado)})`}
+                >
+                  <span className="tabular-nums text-[10px] font-medium text-slate-600">
+                    {item.qtdPagas > 0 ? item.qtdPagas : ''}
+                  </span>
+                  <div className="flex w-full flex-1 items-end">
+                    <div
+                      className={`w-full rounded-t-md transition-all ${
+                        item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-slate-200'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="tabular-nums text-xs font-medium text-slate-600">
+                    {String(item.parcela).padStart(2, '0')}
+                  </span>
                 </div>
-                <span className="tabular-nums text-xs font-medium text-slate-600">
-                  {String(item.parcela).padStart(2, '0')}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 text-xs sm:grid-cols-4 lg:grid-cols-6">
@@ -654,7 +656,7 @@ export function PainelResumo({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                     Meta do projeto (R$)
@@ -706,7 +708,7 @@ export function PainelResumo({
                 Exibir painel público de transparência (?publico=1)
               </label>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setConfigModalOpen(false)}

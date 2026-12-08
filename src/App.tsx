@@ -40,6 +40,7 @@ import {
   CreateExtraInput,
   CreateLancamentoInput,
   ImportedExcelPayload,
+  addExtraCarnesBatch,
   applyImportedExcel,
   createDespesa,
   createExtra,
@@ -50,6 +51,7 @@ import {
   fetchAppState,
   fetchCurrentUserProfile,
   isEmailSuperadmin,
+  removeContribuinteFromCarne,
   toggleExtraConferido,
   toggleLancamentoConferido,
   updateCampanhaConfig,
@@ -574,6 +576,29 @@ export function App() {
     setSnapshot(next);
   };
 
+  const handleRemoveContribuinte = async (
+    carneId: string,
+    removeLancamentos: boolean,
+  ) => {
+    if (isReadOnlyUser) return;
+    const next = await removeContribuinteFromCarne(
+      isSupabaseActive,
+      snapshot,
+      carneId,
+      removeLancamentos,
+      actor,
+    );
+    setSnapshot(next);
+    notify('Contribuinte excluído e carnê liberado com sucesso.');
+  };
+
+  const handleAddCarnes = async (quantidade: number) => {
+    if (isReadOnlyUser) return;
+    const next = await addExtraCarnesBatch(isSupabaseActive, snapshot, quantidade, actor);
+    setSnapshot(next);
+    notify(`+${quantidade} novos carnês adicionados ao controle!`);
+  };
+
   const handleCreateLancamentos = async (input: CreateLancamentoInput) => {
     if (isReadOnlyUser) return;
     const next = await createLancamentos(isSupabaseActive, snapshot, input, actor);
@@ -819,7 +844,7 @@ export function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[#faf6f0] transition-all duration-200 ${
+      className={`min-h-screen overflow-x-hidden bg-[#faf6f0] transition-all duration-200 ${
         sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
       }`}
     >
@@ -997,8 +1022,8 @@ export function App() {
         </div>
       </aside>
 
-      {/* Topbar Mobile */}
-      <header className="no-print border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white lg:hidden">
+      {/* Topbar Mobile e Tablet (Fixo no topo) */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white shadow-sm lg:hidden">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -1015,12 +1040,28 @@ export function App() {
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span
+              title={
+                isSupabaseActive
+                  ? realtimeLive
+                    ? `Tempo real ativo (${onlineCount} online)`
+                    : 'Supabase conectado'
+                  : 'Modo local'
+              }
+              className={`h-2.5 w-2.5 rounded-full ${
+                isSupabaseActive
+                  ? realtimeLive
+                    ? 'bg-emerald-400 animate-pulse'
+                    : 'bg-emerald-400'
+                  : 'bg-[#f2cb16]'
+              }`}
+            />
             {!isReadOnlyUser && (
               <button
                 type="button"
                 onClick={() => handleOpenBaixa()}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#f2cb16] px-3 py-1.5 text-xs font-bold text-[#2b1410]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#f2cb16] px-2.5 py-1.5 text-xs font-bold text-[#2b1410] sm:px-3"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Baixa
@@ -1037,16 +1078,16 @@ export function App() {
           </div>
         </div>
 
-        <nav className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+        <nav className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1.5">
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
                 activeTab === item.id
                   ? 'bg-[#faf6f0] font-semibold text-[#742010]'
-                  : 'bg-[#742010] text-amber-50'
+                  : 'bg-[#742010] text-amber-50 hover:bg-[#742010]/80'
               }`}
             >
               {item.label}
@@ -1056,7 +1097,7 @@ export function App() {
       </header>
 
       {/* Área principal */}
-      <main className="flex-1 p-4 sm:p-6 lg:p-8">
+      <main className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-7xl space-y-4">
           {toastMsg && (
             <div className="no-print rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
@@ -1136,6 +1177,9 @@ export function App() {
                   carnes={carnesComputados}
                   readOnly={isReadOnlyUser}
                   onSaveCarne={handleSaveCarne}
+                  onRemoveContribuinte={
+                    isReadOnlyUser ? undefined : handleRemoveContribuinte
+                  }
                   onOpenBaixa={(carneId) => handleOpenBaixa(carneId)}
                 />
               )}
@@ -1147,7 +1191,9 @@ export function App() {
                   lancamentos={snapshot.lancamentos}
                   statusFilter={carnesStatusFilter}
                   onStatusFilterChange={setCarnesStatusFilter}
+                  readOnly={isReadOnlyUser}
                   onSaveCarne={handleSaveCarne}
+                  onAddCarnes={isReadOnlyUser ? undefined : handleAddCarnes}
                   onOpenBaixa={handleOpenBaixa}
                 />
               )}
@@ -1156,6 +1202,7 @@ export function App() {
                 <LancamentosView
                   lancamentos={snapshot.lancamentos}
                   carnes={carnesComputados}
+                  readOnly={isReadOnlyUser}
                   onOpenBaixa={() => handleOpenBaixa()}
                   onToggleConferido={handleToggleLancConferido}
                   onDelete={handleDeleteLancamento}

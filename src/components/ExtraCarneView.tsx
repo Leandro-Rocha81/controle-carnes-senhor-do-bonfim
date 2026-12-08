@@ -160,14 +160,14 @@ export function ExtraCarneView({
         </div>
 
         {onCreateDespesa && (
-          <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-white p-1 text-xs">
+          <div className="flex w-full rounded-lg border border-[#d6c5b3] bg-white p-1 text-xs sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => {
                 setError('');
                 setSubTab('extras');
               }}
-              className={`rounded-md px-3 py-1.5 font-semibold ${
+              className={`flex-1 rounded-md px-3 py-1.5 text-center font-semibold sm:flex-initial ${
                 subTab === 'extras'
                   ? 'bg-[#9e321c] text-white'
                   : 'text-[#6b4c43] hover:bg-[#faf6f0]'
@@ -181,7 +181,7 @@ export function ExtraCarneView({
                 setError('');
                 setSubTab('despesas');
               }}
-              className={`rounded-md px-3 py-1.5 font-semibold ${
+              className={`flex-1 rounded-md px-3 py-1.5 text-center font-semibold sm:flex-initial ${
                 subTab === 'despesas'
                   ? 'bg-[#9e321c] text-white'
                   : 'text-[#6b4c43] hover:bg-[#faf6f0]'
@@ -208,7 +208,7 @@ export function ExtraCarneView({
                   {error}
                 </div>
               )}
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
                 <input
                   type="date"
                   required
@@ -233,7 +233,7 @@ export function ExtraCarneView({
                   placeholder="Descrição da despesa"
                   value={despDesc}
                   onChange={(e) => setDespDesc(e.target.value)}
-                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm md:col-span-2"
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm sm:col-span-2"
                 />
                 <input
                   type="text"
@@ -268,12 +268,12 @@ export function ExtraCarneView({
                   placeholder="Observações / NF"
                   value={despObs}
                   onChange={(e) => setDespObs(e.target.value)}
-                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm md:col-span-4"
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm sm:col-span-2 lg:col-span-4"
                 />
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50 sm:col-span-2 lg:col-span-1"
                 >
                   <Plus className="h-4 w-4" />
                   Registrar Despesa
@@ -282,8 +282,160 @@ export function ExtraCarneView({
             </form>
           )}
 
-          <div className="overflow-hidden rounded-xl border border-[#eadfd3] bg-white">
-            <div className="overflow-x-auto">
+          {/* Cartões Responsivos Despesas (<1024px) */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+            {despesas.length === 0 ? (
+              <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-xs text-[#6b4c43]">
+                Nenhuma despesa lançada até o momento.
+              </div>
+            ) : (
+              despesas.map((d) => (
+                <div
+                  key={`card-desp-${d.id}`}
+                  className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#eadfd3] bg-white p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold text-[#742010]">
+                        {d.categoria} · {formatDateBR(d.dataDespesa)}
+                      </div>
+                      <div className="mt-0.5 text-sm font-semibold text-[#2b1410]">
+                        {d.descricao}
+                      </div>
+                      {d.fornecedor && (
+                        <div className="text-xs text-[#6b4c43]">{d.fornecedor}</div>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="tabular-nums text-sm font-bold text-rose-700">
+                        {formatCurrency(d.valor)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{d.formaPagamento}</div>
+                    </div>
+                  </div>
+                  {!readOnly && onDeleteDespesa && (
+                    <div className="flex justify-end border-t border-slate-100 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Remover despesa "${d.descricao}"?`)) {
+                            void onDeleteDespesa(d.id);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remover
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden overflow-hidden rounded-xl border border-[#eadfd3] bg-white lg:block">
+            {/* Cartões Responsivos Entradas Extra (<1024px) */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+          {filtered.length === 0 ? (
+            <div className="col-span-full rounded-xl border border-slate-100 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+              Nenhum ingresso extra-carnê registrado neste filtro.
+            </div>
+          ) : (
+            filtered.map((e) => (
+              <div
+                key={`card-extra-${e.id}`}
+                className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0]/50 p-3.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="tabular-nums font-bold text-[#b54128]">
+                        {formatExtraId(e.codigoSequencial)}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span className="tabular-nums text-slate-500">
+                        {formatDateBR(e.dataEntrada)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold text-slate-800">
+                      {e.origemCanal}
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      {e.doadorDescricao || 'Sem descrição adicional'}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="tabular-nums text-base font-bold text-[#9e321c]">
+                      {formatCurrency(e.valor)}
+                    </div>
+                    <span
+                      className={`mt-1 inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                        e.formaRepasse === 'Pix'
+                          ? 'bg-teal-50 text-teal-800'
+                          : 'bg-emerald-50 text-emerald-800'
+                      }`}
+                    >
+                      {e.formaRepasse}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[#eadfd3] pt-2 text-xs">
+                  <span className="truncate text-slate-600">
+                    Por: {e.recebidoPor || '—'}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() =>
+                        onToggleConferido(e.id, !e.conferidoTesouraria)
+                      }
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-80 ${
+                        e.conferidoTesouraria
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {e.conferidoTesouraria ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Conferido
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3.5 w-3.5" />
+                          {readOnly ? 'A conferir' : 'Conferir'}
+                        </>
+                      )}
+                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
+                            )
+                          ) {
+                            void onDeleteExtra(e.id);
+                          }
+                        }}
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                        title="Excluir ingresso"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto lg:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
@@ -365,9 +517,10 @@ export function ExtraCarneView({
       </div>
 
       {/* Formulário de Nova Entrada Extra-Carnê */}
+      {!readOnly && (
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5"
+        className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5"
       >
         <div className="flex items-center gap-2 text-sm font-semibold text-[#9e321c]">
           <Plus className="h-4 w-4 text-[#b54128]" />
@@ -442,7 +595,7 @@ export function ExtraCarneView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
               Doador / Descrição (opcional)
@@ -493,7 +646,7 @@ export function ExtraCarneView({
               type="file"
               accept="image/*,.pdf"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="text-xs text-slate-600"
+              className="w-full max-w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-[#faf6f0] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#742010]"
             />
           </div>
         )}
@@ -502,13 +655,14 @@ export function ExtraCarneView({
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19] disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19] disabled:opacity-50 sm:w-auto"
           >
             <Check className="h-4 w-4" />
             {submitting ? 'Registrando...' : 'Adicionar ingresso'}
           </button>
         </div>
       </form>
+      )}
 
       {/* Filtro e Lista */}
       <div className="space-y-3 rounded-xl border border-[#eadfd3] bg-white p-4">
@@ -542,7 +696,107 @@ export function ExtraCarneView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Cartões Responsivos Entradas Extra (<1024px) */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
+          {filtered.length === 0 ? (
+            <div className="col-span-full rounded-xl border border-slate-100 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+              Nenhum ingresso extra-carnê registrado neste filtro.
+            </div>
+          ) : (
+            filtered.map((e) => (
+              <div
+                key={`card-extra-${e.id}`}
+                className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0]/50 p-3.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <span className="tabular-nums font-bold text-[#b54128]">
+                        {formatExtraId(e.codigoSequencial)}
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span className="tabular-nums text-slate-500">
+                        {formatDateBR(e.dataEntrada)}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-sm font-semibold text-slate-800">
+                      {e.origemCanal}
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      {e.doadorDescricao || 'Sem descrição adicional'}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="tabular-nums text-base font-bold text-[#9e321c]">
+                      {formatCurrency(e.valor)}
+                    </div>
+                    <span
+                      className={`mt-1 inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                        e.formaRepasse === 'Pix'
+                          ? 'bg-teal-50 text-teal-800'
+                          : 'bg-emerald-50 text-emerald-800'
+                      }`}
+                    >
+                      {e.formaRepasse}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-[#eadfd3] pt-2 text-xs">
+                  <span className="truncate text-slate-600">
+                    Por: {e.recebidoPor || '—'}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={readOnly}
+                      onClick={() =>
+                        onToggleConferido(e.id, !e.conferidoTesouraria)
+                      }
+                      className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-80 ${
+                        e.conferidoTesouraria
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {e.conferidoTesouraria ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Conferido
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3.5 w-3.5" />
+                          {readOnly ? 'A conferir' : 'Conferir'}
+                        </>
+                      )}
+                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
+                            )
+                          ) {
+                            void onDeleteExtra(e.id);
+                          }
+                        }}
+                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                        title="Excluir ingresso"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-[#faf6f0] text-xs font-semibold text-slate-600">
@@ -554,7 +808,7 @@ export function ExtraCarneView({
                 <th className="px-3 py-2.5">Repasse</th>
                 <th className="px-3 py-2.5">Recebido por</th>
                 <th className="px-3 py-2.5">Caixa</th>
-                <th className="px-3 py-2.5 text-right">Ações</th>
+                {!readOnly && <th className="px-3 py-2.5 text-right">Ações</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -599,10 +853,11 @@ export function ExtraCarneView({
                     <td className="px-3 py-2.5">
                       <button
                         type="button"
+                        disabled={readOnly}
                         onClick={() =>
                           onToggleConferido(e.id, !e.conferidoTesouraria)
                         }
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:opacity-80 ${
                           e.conferidoTesouraria
                             ? 'bg-emerald-50 text-emerald-800'
                             : 'bg-amber-50 text-amber-800'
@@ -616,29 +871,31 @@ export function ExtraCarneView({
                         ) : (
                           <>
                             <Clock className="h-3.5 w-3.5" />
-                            Conferir
+                            {readOnly ? 'A conferir' : 'Conferir'}
                           </>
                         )}
                       </button>
                     </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
-                            )
-                          ) {
-                            void onDeleteExtra(e.id);
-                          }
-                        }}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                        title="Excluir ingresso"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
+                    {!readOnly && (
+                      <td className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
+                              )
+                            ) {
+                              void onDeleteExtra(e.id);
+                            }
+                          }}
+                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                          title="Excluir ingresso"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
