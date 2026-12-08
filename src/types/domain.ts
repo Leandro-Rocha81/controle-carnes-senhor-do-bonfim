@@ -208,3 +208,59 @@ export interface AppStateSnapshot {
   users?: AppUserProfile[];
 }
 
+export interface DatabaseUsageBreakdownItem {
+  id:
+    | 'images'
+    | 'pdfs'
+    | 'text_data'
+    | 'numeric_struct'
+    | 'audit_logs'
+    | 'indexes_tuples'
+    | 'system_base'
+    | string;
+  label: string;
+  location: string;
+  bytes: number;
+  count: number;
+  description: string;
+}
+
+export interface DatabaseTableUsage {
+  tableName: string;
+  label: string;
+  rowCount: number;
+  dataBytes: number;
+  indexBytes: number;
+  totalBytes: number;
+}
+
+export interface DatabaseUsageStats {
+  measuredAt: string;
+  isLocalEstimate: boolean;
+  database: {
+    usedBytes: number;
+    quotaBytes: number;
+    freeBytes: number;
+    percentUsed: number;
+    percentFree: number;
+    appTablesBytes: number;
+    systemOverheadBytes: number;
+  };
+  storage: {
+    usedBytes: number;
+    quotaBytes: number;
+    freeBytes: number;
+    percentUsed: number;
+    percentFree: number;
+    totalObjects: number;
+    imageBytes: number;
+    imageCount: number;
+    pdfBytes: number;
+    pdfCount: number;
+    otherBytes: number;
+    otherCount: number;
+  };
+  breakdown: DatabaseUsageBreakdownItem[];
+  tables: DatabaseTableUsage[];
+}
+

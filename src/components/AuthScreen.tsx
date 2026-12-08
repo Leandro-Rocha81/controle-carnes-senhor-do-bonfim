@@ -92,8 +92,9 @@ export function AuthScreen({
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirm, setSignupConfirm] = useState('');
   const [signupAwaitConfirm, setSignupAwaitConfirm] = useState(false);
+  const [signupOtp, setSignupOtp] = useState('');
 
-  // Esqueci minha senha (link ou código OTP por e-mail)
+  // Esqueci minha senha (código OTP por e-mail)
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotStep, setForgotStep] = useState<'request' | 'verify' | 'done'>('request');
   const [forgotOtp, setForgotOtp] = useState('');
@@ -117,7 +118,9 @@ export function AuthScreen({
     resetMessages();
     setMode(nextMode);
     setSignupAwaitConfirm(false);
+    setSignupOtp('');
     setForgotStep('request');
+    setForgotOtp('');
     setLocalSimCode('');
   };
 
@@ -256,13 +259,12 @@ export function AuthScreen({
         setError('Já existe uma conta cadastrada com este e-mail.');
         return;
       }
-      onLocalLogin({
-        email: normalized,
-        nome,
-        provider: 'email',
-        password: signupPassword,
-        isNewSignup: true,
-      });
+      const generated = String(Math.floor(100000 + Math.random() * 900000));
+      setLocalSimCode(generated);
+      setSignupAwaitConfirm(true);
+      setInfoMsg(
+        `Modo Local: código de verificação gerado (${generated}) para confirmar o cadastro.`,
+      );
       return;
     }
 
@@ -293,19 +295,77 @@ export function AuthScreen({
         return;
       }
 
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setError('Este e-mail já possui cadastro ativo. Tente entrar ou usar "Esqueci minha senha".');
+        return;
+      }
+
       setSignupAwaitConfirm(true);
       setInfoMsg(
-        `Cadastro pré-realizado! Não é enviado um código — enviamos um link de verificação para ${normalized}. Acesse seu e-mail, clique no link de confirmação e depois aguarde a autorização do Administrador.`,
+        `Enviamos um código de verificação para ${normalized}. Digite o código recebido abaixo para confirmar seu cadastro.`,
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResendVerificationLink = async () => {
+  const handleVerifySignupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
     resetMessages();
     const normalized = signupEmail.trim().toLowerCase();
-    if (!supabase || !normalized) return;
+    const token = signupOtp.trim();
+
+    if (!token) {
+      setError('Digite o código recebido no seu e-mail.');
+      return;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      if (token !== localSimCode) {
+        setError('Código de verificação incorreto.');
+        return;
+      }
+      onLocalLogin({
+        email: normalized,
+        nome: signupNome.trim(),
+        provider: 'email',
+        password: signupPassword,
+        isNewSignup: true,
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        email: normalized,
+        token,
+        type: 'signup',
+      });
+      if (otpErr) {
+        setError(
+          `Código inválido ou expirado (${otpErr.message}). Confira os 6 dígitos do e-mail ou peça um reenvio.`,
+        );
+        return;
+      }
+      onSuccess();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendSignupCode = async () => {
+    resetMessages();
+    const normalized = signupEmail.trim().toLowerCase();
+    if (!normalized) return;
+
+    if (!isSupabaseConfigured || !supabase) {
+      const generated = String(Math.floor(100000 + Math.random() * 900000));
+      setLocalSimCode(generated);
+      setInfoMsg(`Modo Local: novo código gerado (${generated}).`);
+      return;
+    }
+
     setLoading(true);
     try {
       const { error: resendErr } = await supabase.auth.resend({
@@ -318,14 +378,43 @@ export function AuthScreen({
       if (resendErr) {
         const msg = resendErr.message.toLowerCase();
         if (msg.includes('rate limit') || msg.includes('security purposes')) {
-          setError('Aguarde alguns segundos antes de solicitar um novo link de verificação.');
+          setError('Aguarde alguns segundos antes de solicitar um novo código.');
         } else {
-          setError(`Não foi possível reenviar o link: ${resendErr.message}`);
+          setError(`Não foi possível reenviar o código: ${resendErr.message}`);
         }
         return;
       }
       setInfoMsg(
-        `Novo link de verificação enviado para ${normalized}. Confira também a pasta Spam / Lixo Eletrônico.`,
+        `Novo código de verificação enviado para ${normalized}. Confira também a pasta Spam / Lixo Eletrônico.`,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendRecoveryCode = async () => {
+    resetMessages();
+    const normalized = forgotEmail.trim().toLowerCase();
+    if (!normalized) return;
+
+    if (!isSupabaseConfigured || !supabase) {
+      const generated = String(Math.floor(100000 + Math.random() * 900000));
+      setLocalSimCode(generated);
+      setInfoMsg(`Modo Local: novo código gerado (${generated}).`);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: recErr } = await supabase.auth.resetPasswordForEmail(normalized, {
+        redirectTo: window.location.origin,
+      });
+      if (recErr) {
+        setError(recErr.message);
+        return;
+      }
+      setInfoMsg(
+        `Novo código de recuperação enviado para ${normalized}. Confira a caixa de entrada e Spam.`,
       );
     } finally {
       setLoading(false);
@@ -367,7 +456,7 @@ export function AuthScreen({
       }
       setForgotStep('verify');
       setInfoMsg(
-        `Enviamos um e-mail de recuperação para ${normalized}. Digite abaixo o código de autenticação recebido no seu e-mail (ou, se recebeu link, clique nele para redefinir direto).`,
+        `Enviamos um código de recuperação para ${normalized}. Digite abaixo o código de 6 dígitos recebido no seu e-mail.`,
       );
     } finally {
       setLoading(false);
@@ -703,9 +792,9 @@ export function AuthScreen({
                     </div>
                   </div>
                   <p className="rounded-lg border border-[#eadfd3] bg-[#faf6f0] px-3 py-2 text-[11px] leading-relaxed text-[#6b4c43]">
-                    Você receberá um <strong>link de verificação</strong> por e-mail (não enviamos
-                    código). Após clicar no link para confirmar seu endereço, seu acesso ficará
-                    pendente até a aprovação do <strong>Administrador</strong>.
+                    Enviaremos um <strong>código de 6 dígitos</strong> para validar seu e-mail aqui
+                    no site. Após confirmar o código, seu acesso ficará aguardando autorização do{' '}
+                    <strong>Administrador</strong>.
                   </p>
                   <button
                     type="submit"
@@ -713,49 +802,55 @@ export function AuthScreen({
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <UserPlus className="h-4 w-4" />
-                    {loading ? 'Enviando link...' : 'Solicitar Cadastro e Enviar Link'}
+                    {loading ? 'Enviando código...' : 'Solicitar Cadastro e Enviar Código'}
                   </button>
                 </form>
               ) : (
-                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-[#2b1410]">
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                    <div className="space-y-1.5">
-                      <div className="text-sm font-bold text-emerald-950">
-                        Link de verificação enviado!
-                      </div>
-                      <p className="leading-relaxed text-emerald-900">
-                        Para concluir seu pré-cadastro, <strong>não é necessário digitar código</strong>:
-                        enviamos um <strong>link de verificação</strong> para{' '}
-                        <strong>{signupEmail.trim().toLowerCase()}</strong>.
-                      </p>
-                      <ol className="list-decimal space-y-1 pl-4 text-emerald-900">
-                        <li>Abra o seu e-mail (confira também a pasta Spam / Promoções).</li>
-                        <li>Clique no link de confirmação para ativar seu e-mail.</li>
-                        <li>Depois, aguarde a liberação do Administrador para acessar os dados.</li>
-                      </ol>
-                    </div>
+                <form onSubmit={handleVerifySignupOtp} className="space-y-3">
+                  <div className="rounded-lg border border-[#eadfd3] bg-[#faf6f0] px-3 py-2.5 text-xs text-[#6b4c43]">
+                    Digite o <strong>código de 6 dígitos</strong> enviado para{' '}
+                    <strong className="text-[#2b1410]">{signupEmail.trim().toLowerCase()}</strong>.
                   </div>
-
-                  <div className="flex flex-col gap-2 pt-1">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                      Código de verificação (6 dígitos)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      value={signupOtp}
+                      onChange={(e) => setSignupOtp(e.target.value)}
+                      placeholder="000000"
+                      className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-center font-mono text-base tracking-widest focus:border-[#9e321c] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {loading ? 'Validando...' : 'Validar código e confirmar cadastro'}
+                  </button>
+                  <div className="flex flex-col gap-1.5 pt-1">
                     <button
                       type="button"
                       disabled={loading}
-                      onClick={() => void handleResendVerificationLink()}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60 disabled:opacity-50"
+                      onClick={() => void handleResendSignupCode()}
+                      className="w-full text-center text-xs font-medium text-[#9e321c] hover:underline disabled:opacity-50"
                     >
-                      <Mail className="h-3.5 w-3.5" />
-                      {loading ? 'Reenviando...' : 'Não recebeu? Reenviar link de verificação'}
+                      Não recebeu? Reenviar código por e-mail
                     </button>
                     <button
                       type="button"
-                      onClick={() => switchMode('login')}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+                      onClick={() => setSignupAwaitConfirm(false)}
+                      className="w-full text-center text-xs text-[#6b4c43] hover:underline"
                     >
-                      Voltar para o Login
+                      Alterar dados do cadastro
                     </button>
                   </div>
-                </div>
+                </form>
               )}
             </div>
           )}
@@ -780,8 +875,8 @@ export function AuthScreen({
               {forgotStep === 'request' && (
                 <form onSubmit={handleSendRecoveryCode} className="space-y-3">
                   <p className="text-xs text-[#6b4c43]">
-                    Informe o e-mail da sua conta. Enviaremos um código/autorização de recuperação
-                    para cadastrar uma nova senha.
+                    Informe o e-mail da sua conta. Enviaremos um código de 6 dígitos para você
+                    digitar aqui e cadastrar sua nova senha.
                   </p>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-[#2b1410]">
@@ -815,6 +910,7 @@ export function AuthScreen({
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
                       required
                       value={forgotOtp}
                       onChange={(e) => setForgotOtp(e.target.value)}
@@ -858,13 +954,23 @@ export function AuthScreen({
                     <KeyRound className="h-4 w-4" />
                     {loading ? 'Validando...' : 'Validar código e salvar nova senha'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setForgotStep('request')}
-                    className="w-full text-center text-xs font-medium text-[#6b4c43] hover:underline"
-                  >
-                    Não recebeu? Reenviar código
-                  </button>
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleResendRecoveryCode()}
+                      className="w-full text-center text-xs font-medium text-[#9e321c] hover:underline disabled:opacity-50"
+                    >
+                      Não recebeu? Reenviar código
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForgotStep('request')}
+                      className="w-full text-center text-xs text-[#6b4c43] hover:underline"
+                    >
+                      Alterar e-mail informado
+                    </button>
+                  </div>
                 </form>
               )}
 

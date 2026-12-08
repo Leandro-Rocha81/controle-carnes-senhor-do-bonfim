@@ -1,13 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Database,
   Edit3,
+  FileText,
+  HardDrive,
+  Hash,
+  History,
+  Image as ImageIcon,
   KeyRound,
+  Layers,
   Mail,
   Plus,
   RefreshCw,
   Save,
   Search,
+  Server,
   Settings,
   ShieldCheck,
   Trash2,
@@ -22,6 +30,7 @@ import {
   AppUserProfile,
   Campanha,
   Carne,
+  DatabaseUsageStats,
   FAIXAS_SUGERIDAS,
   UserRole,
 } from '../types/domain';
@@ -29,13 +38,14 @@ import {
   addExtraCarnesBatch,
   createManagedUser,
   deleteManagedUser,
+  fetchDatabaseUsageStats,
   fetchManagedUsers,
   resetManagedUserPassword,
   updateCampanhaConfig,
   updateCarne,
   updateManagedUser,
 } from '../services/repository';
-import { formatCarneNumber, todayISO } from '../utils/formatters';
+import { formatBytes, formatCarneNumber, todayISO } from '../utils/formatters';
 
 interface SuperadminViewProps {
   snapshot: AppStateSnapshot;
@@ -47,7 +57,7 @@ interface SuperadminViewProps {
   onNotify: (msg: string) => void;
 }
 
-type SuperTab = 'usuarios' | 'pessoas' | 'site';
+type SuperTab = 'usuarios' | 'pessoas' | 'site' | 'banco';
 
 export function SuperadminView({
   snapshot,
@@ -78,6 +88,11 @@ export function SuperadminView({
 
   const [deleteTarget, setDeleteTarget] = useState<AppUserProfile | null>(null);
   const [deletingUser, setDeletingUser] = useState(false);
+
+  // --- Estado: Consumo do Banco de Dados e Storage ---
+  const [dbUsage, setDbUsage] = useState<DatabaseUsageStats | null>(null);
+  const [dbUsageLoading, setDbUsageLoading] = useState(false);
+  const [dbUsageError, setDbUsageError] = useState('');
 
   // --- Estado: Adicionar / Editar Pessoas no Carnê ---
   const carnesDisponiveis = useMemo(
@@ -162,6 +177,28 @@ export function SuperadminView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [useSupabase, snapshot.users, realtimeVersion]);
+
+  const reloadDbUsage = async () => {
+    setDbUsageLoading(true);
+    setDbUsageError('');
+    try {
+      const stats = await fetchDatabaseUsageStats(useSupabase, snapshot);
+      setDbUsage(stats);
+    } catch (err) {
+      setDbUsageError(
+        err instanceof Error ? err.message : 'Erro ao medir uso do banco de dados.',
+      );
+    } finally {
+      setDbUsageLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'banco') {
+      void reloadDbUsage();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, useSupabase, realtimeVersion]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -505,6 +542,19 @@ export function SuperadminView({
           >
             <Settings className="h-4 w-4" />
             Todas as Opções do Site
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('banco')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              subTab === 'banco'
+                ? 'bg-[#9e321c] text-white'
+                : 'border border-[#d6c5b3] bg-white text-[#2b1410] hover:bg-[#fdf6dc]'
+            }`}
+          >
+            <Database className="h-4 w-4" />
+            Consumo do Banco & Dados
           </button>
         </div>
       </section>
@@ -1553,6 +1603,448 @@ export function SuperadminView({
           </div>
         </form>
       )}
+
+      {/* SUB-ABA 4: CONSUMO DO BANCO DE DADOS E ARMAZENAMENTO */}
+      {subTab === 'banco' && (
+        <div className="space-y-6">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#eadfd3] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+                <HardDrive className="h-5 w-5 text-[#9e321c]" />
+                Capacidade e Consumo do Banco de Dados
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b4c43]">
+                Acompanhe quanto espaço já foi utilizado, quanto ainda está livre e exatamente quais
+                tipos de dados estão consumindo recursos.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={dbUsageLoading}
+              onClick={() => void reloadDbUsage()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-[#faf6f0] px-3.5 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${dbUsageLoading ? 'animate-spin' : ''}`} />
+              {dbUsageLoading ? 'Medindo...' : 'Atualizar medição'}
+            </button>
+          </div>
+
+          {dbUsageError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+              {dbUsageError}
+            </div>
+          )}
+
+          {!dbUsage && dbUsageLoading ? (
+            <div className="rounded-xl border border-[#eadfd3] bg-white p-8 text-center text-xs text-[#6b4c43]">
+              Consultando tamanho real das tabelas, índices e comprovantes...
+            </div>
+          ) : (
+            dbUsage && (
+              <>
+                {dbUsage.isLocalEstimate && (
+                  <div className="rounded-xl border border-amber-300 bg-[#fdf6dc] px-4 py-3 text-xs text-[#742010]">
+                    <strong>Estimativa em Modo Local:</strong> medindo o espaço salvo no armazenamento
+                    deste navegador. Conectado ao Supabase, esta tela mostra o tamanho real em tempo
+                    real do PostgreSQL e do Storage de imagens.
+                  </div>
+                )}
+
+                {/* Barras de Porcentagem: Banco de Dados (500 MB) + Storage Imagens (1 GB) */}
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                  {/* Banco PostgreSQL */}
+                  <div className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-bold tracking-wide text-[#9e321c] uppercase">
+                          {dbUsage.isLocalEstimate
+                            ? 'Armazenamento Local'
+                            : 'Banco de Dados PostgreSQL (Plano Free: 500 MB)'}
+                        </span>
+                        <h3 className="mt-0.5 text-lg font-bold text-[#2b1410] tabular-nums">
+                          {dbUsage.database.percentUsed.toFixed(2).replace('.', ',')}% consumido
+                        </h3>
+                      </div>
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 tabular-nums">
+                        {dbUsage.database.percentFree.toFixed(2).replace('.', ',')}% livre
+                      </span>
+                    </div>
+
+                    {/* Barra dupla visual: Consumido vs Livre */}
+                    <div>
+                      <div className="flex h-6 w-full overflow-hidden rounded-full border border-[#eadfd3] bg-emerald-100">
+                        <div
+                          className="flex h-full items-center justify-center bg-[#9e321c] text-[10px] font-bold text-white transition-all duration-500"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(dbUsage.database.percentUsed > 0 ? 2 : 0, dbUsage.database.percentUsed),
+                            )}%`,
+                          }}
+                          title={`Consumido: ${formatBytes(dbUsage.database.usedBytes)}`}
+                        >
+                          {dbUsage.database.percentUsed >= 10
+                            ? `${dbUsage.database.percentUsed.toFixed(1).replace('.', ',')}%`
+                            : ''}
+                        </div>
+                        <div className="flex flex-1 items-center justify-center text-[10px] font-bold text-emerald-900">
+                          {dbUsage.database.percentFree >= 15
+                            ? `${dbUsage.database.percentFree.toFixed(1).replace('.', ',')}% livre`
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b4c43]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#9e321c]" />
+                          Consumido:{' '}
+                          <strong className="text-[#2b1410] tabular-nums">
+                            {formatBytes(dbUsage.database.usedBytes)}
+                          </strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
+                          Livre:{' '}
+                          <strong className="text-emerald-800 tabular-nums">
+                            {formatBytes(dbUsage.database.freeBytes)}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 border-t border-[#f1e7dc] pt-3 text-xs sm:grid-cols-3">
+                      <div className="rounded-lg bg-[#faf6f0] p-2.5">
+                        <div className="text-[11px] text-[#6b4c43]">Já consumido</div>
+                        <div className="mt-0.5 font-bold text-[#9e321c] tabular-nums">
+                          {formatBytes(dbUsage.database.usedBytes)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-emerald-50/70 p-2.5">
+                        <div className="text-[11px] text-emerald-900">Ainda livre</div>
+                        <div className="mt-0.5 font-bold text-emerald-800 tabular-nums">
+                          {formatBytes(dbUsage.database.freeBytes)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-slate-50 p-2.5">
+                        <div className="text-[11px] text-slate-600">Capacidade total</div>
+                        <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
+                          {formatBytes(dbUsage.database.quotaBytes)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {!dbUsage.isLocalEstimate && (
+                      <p className="text-[11px] leading-relaxed text-[#6b4c43]">
+                        Dos <strong>{formatBytes(dbUsage.database.usedBytes)}</strong> atuais no
+                        PostgreSQL, <strong>{formatBytes(dbUsage.database.appTablesBytes)}</strong>{' '}
+                        são tabelas e índices da campanha e{' '}
+                        <strong>{formatBytes(dbUsage.database.systemOverheadBytes)}</strong> são a
+                        estrutura inicial do Supabase (autenticação, Realtime e catálogos).
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Storage de Imagens e Anexos */}
+                  <div className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-bold tracking-wide text-[#b54128] uppercase">
+                          Arquivos, Imagens e PDFs (Plano Free: 1 GB)
+                        </span>
+                        <h3 className="mt-0.5 text-lg font-bold text-[#2b1410] tabular-nums">
+                          {dbUsage.storage.percentUsed.toFixed(2).replace('.', ',')}% consumido
+                        </h3>
+                      </div>
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 tabular-nums">
+                        {dbUsage.storage.percentFree.toFixed(2).replace('.', ',')}% livre
+                      </span>
+                    </div>
+
+                    <div>
+                      <div className="flex h-6 w-full overflow-hidden rounded-full border border-[#eadfd3] bg-emerald-100">
+                        <div
+                          className="flex h-full items-center justify-center bg-[#d6942a] text-[10px] font-bold text-[#2b1410] transition-all duration-500"
+                          style={{
+                            width: `${Math.min(
+                              100,
+                              Math.max(dbUsage.storage.percentUsed > 0 ? 2 : 0, dbUsage.storage.percentUsed),
+                            )}%`,
+                          }}
+                          title={`Arquivos: ${formatBytes(dbUsage.storage.usedBytes)}`}
+                        >
+                          {dbUsage.storage.percentUsed >= 10
+                            ? `${dbUsage.storage.percentUsed.toFixed(1).replace('.', ',')}%`
+                            : ''}
+                        </div>
+                        <div className="flex flex-1 items-center justify-center text-[10px] font-bold text-emerald-900">
+                          {dbUsage.storage.percentFree >= 15
+                            ? `${dbUsage.storage.percentFree.toFixed(1).replace('.', ',')}% livre`
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6b4c43]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-[#d6942a]" />
+                          Consumido:{' '}
+                          <strong className="text-[#2b1410] tabular-nums">
+                            {formatBytes(dbUsage.storage.usedBytes)}
+                          </strong>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-sm bg-emerald-400" />
+                          Livre:{' '}
+                          <strong className="text-emerald-800 tabular-nums">
+                            {formatBytes(dbUsage.storage.freeBytes)}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 border-t border-[#f1e7dc] pt-3 text-xs sm:grid-cols-3">
+                      <div className="rounded-lg bg-[#faf6f0] p-2.5">
+                        <div className="text-[11px] text-[#6b4c43]">Imagens ({dbUsage.storage.imageCount})</div>
+                        <div className="mt-0.5 font-bold text-[#9e321c] tabular-nums">
+                          {formatBytes(dbUsage.storage.imageBytes)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#faf6f0] p-2.5">
+                        <div className="text-[11px] text-[#6b4c43]">
+                          PDFs/Outros ({dbUsage.storage.pdfCount + dbUsage.storage.otherCount})
+                        </div>
+                        <div className="mt-0.5 font-bold text-[#742010] tabular-nums">
+                          {formatBytes(dbUsage.storage.pdfBytes + dbUsage.storage.otherBytes)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-slate-50 p-2.5">
+                        <div className="text-[11px] text-slate-600">Limite Storage</div>
+                        <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
+                          {formatBytes(dbUsage.storage.quotaBytes)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] leading-relaxed text-[#6b4c43]">
+                      Fotos e comprovantes enviados nos lançamentos ficam no bucket privado{' '}
+                      <code>comprovantes</code> (cota separada dos 500 MB do banco de dados).
+                    </p>
+                  </div>
+                </div>
+
+                {/* Discriminação: Com o que os dados estão sendo consumidos */}
+                <div className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5">
+                  {(() => {
+                    const totalCombined = Math.max(
+                      1,
+                      dbUsage.database.usedBytes + dbUsage.storage.usedBytes,
+                    );
+                    const sortedBreakdown = [...dbUsage.breakdown].sort(
+                      (a, b) => b.bytes - a.bytes,
+                    );
+                    const topUserGenerated = sortedBreakdown
+                      .filter((b) => b.id !== 'system_base')
+                      .sort((a, b) => b.bytes - a.bytes)[0];
+
+                    const styleFor = (id: string) => {
+                      switch (id) {
+                        case 'images':
+                          return {
+                            icon: ImageIcon,
+                            bar: 'bg-sky-600',
+                            badge: 'bg-sky-50 text-sky-900',
+                          };
+                        case 'pdfs':
+                          return {
+                            icon: FileText,
+                            bar: 'bg-amber-600',
+                            badge: 'bg-amber-50 text-amber-900',
+                          };
+                        case 'text_data':
+                          return {
+                            icon: FileText,
+                            bar: 'bg-[#9e321c]',
+                            badge: 'bg-[#fdf6dc] text-[#742010]',
+                          };
+                        case 'numeric_struct':
+                          return {
+                            icon: Hash,
+                            bar: 'bg-[#d6942a]',
+                            badge: 'bg-amber-50 text-[#742010]',
+                          };
+                        case 'audit_logs':
+                          return {
+                            icon: History,
+                            bar: 'bg-violet-600',
+                            badge: 'bg-violet-50 text-violet-900',
+                          };
+                        case 'indexes_tuples':
+                          return {
+                            icon: Layers,
+                            bar: 'bg-emerald-600',
+                            badge: 'bg-emerald-50 text-emerald-900',
+                          };
+                        default:
+                          return {
+                            icon: Server,
+                            bar: 'bg-slate-500',
+                            badge: 'bg-slate-100 text-slate-700',
+                          };
+                      }
+                    };
+
+                    return (
+                      <>
+                        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                          <div>
+                            <h3 className="text-base font-semibold text-[#742010]">
+                              Discriminação do Consumo: com o que o espaço está sendo gasto
+                            </h3>
+                            <p className="text-xs text-[#6b4c43]">
+                              Soma combinada atual: <strong>{formatBytes(totalCombined)}</strong>{' '}
+                              (Banco de Dados + Storage de Arquivos)
+                            </p>
+                          </div>
+                          {topUserGenerated && topUserGenerated.bytes > 0 && (
+                            <span className="rounded-lg border border-[#d6942a]/40 bg-[#fdf6dc] px-3 py-1.5 text-xs font-medium text-[#742010]">
+                              Maior consumo da operação:{' '}
+                              <strong>{topUserGenerated.label}</strong> (
+                              {formatBytes(topUserGenerated.bytes)})
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-3">
+                          {sortedBreakdown.map((item) => {
+                            const pctOfTotal = (item.bytes / totalCombined) * 100;
+                            const st = styleFor(item.id);
+                            const IconComp = st.icon;
+                            return (
+                              <div
+                                key={item.id}
+                                className="rounded-xl border border-[#f1e7dc] bg-[#faf6f0]/50 p-3.5"
+                              >
+                                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+                                  <div className="flex items-start gap-2.5">
+                                    <div className={`rounded-lg p-2 ${st.badge}`}>
+                                      <IconComp className="h-4 w-4" />
+                                    </div>
+                                    <div>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-xs font-bold text-[#2b1410] sm:text-sm">
+                                          {item.label}
+                                        </span>
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.badge}`}
+                                        >
+                                          {item.location}
+                                        </span>
+                                      </div>
+                                      <p className="mt-0.5 text-[11px] text-[#6b4c43]">
+                                        {item.description}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-left sm:text-right">
+                                    <div className="tabular-nums text-sm font-bold text-[#2b1410]">
+                                      {formatBytes(item.bytes)}
+                                    </div>
+                                    <div className="tabular-nums text-[11px] text-[#6b4c43]">
+                                      {pctOfTotal.toFixed(2).replace('.', ',')}% do total
+                                      {item.count > 0 ? ` · ${item.count} itens` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#eadfd3]">
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-500 ${st.bar}`}
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.max(item.bytes > 0 ? 1.2 : 0, pctOfTotal),
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                {/* Detalhamento Tabela a Tabela */}
+                <div className="space-y-3 rounded-xl border border-[#eadfd3] bg-white p-5">
+                  <div>
+                    <h3 className="text-base font-semibold text-[#742010]">
+                      Consumo por Tabela do Sistema
+                    </h3>
+                    <p className="text-xs text-[#6b4c43]">
+                      Medição individual de cada módulo (dados gravados + índices de pesquisa).
+                    </p>
+                  </div>
+
+                  {/* Mobile / Tablet cards (<768px) */}
+                  <div className="space-y-2.5 md:hidden">
+                    {dbUsage.tables.map((t) => (
+                      <div
+                        key={`card-tbl-${t.tableName}`}
+                        className="rounded-xl border border-[#eadfd3] bg-[#faf6f0]/50 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#2b1410]">{t.label}</span>
+                          <span className="tabular-nums font-bold text-[#9e321c]">
+                            {formatBytes(t.totalBytes)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-3 text-[11px] text-[#6b4c43]">
+                          <span>{t.rowCount} registro(s)</span>
+                          <span>Dados: {formatBytes(t.dataBytes)}</span>
+                          <span>Índices: {formatBytes(t.indexBytes)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
+                          <th className="px-3 py-2 font-semibold">Módulo / Tabela</th>
+                          <th className="px-3 py-2 text-right font-semibold">Registros</th>
+                          <th className="px-3 py-2 text-right font-semibold">Dados</th>
+                          <th className="px-3 py-2 text-right font-semibold">Índices</th>
+                          <th className="px-3 py-2 text-right font-semibold">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#f1e7dc] tabular-nums">
+                        {dbUsage.tables.map((t) => (
+                          <tr key={t.tableName} className="hover:bg-[#faf6f0]/60">
+                            <td className="px-3 py-2.5">
+                              <div className="font-semibold text-[#2b1410]">{t.label}</div>
+                              <div className="font-mono text-[10px] text-[#6b4c43]">
+                                {t.tableName}
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5 text-right">{t.rowCount}</td>
+                            <td className="px-3 py-2.5 text-right">{formatBytes(t.dataBytes)}</td>
+                            <td className="px-3 py-2.5 text-right">{formatBytes(t.indexBytes)}</td>
+                            <td className="px-3 py-2.5 text-right font-bold text-[#9e321c]">
+                              {formatBytes(t.totalBytes)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            )
+          )}
+        </div>
+      )}
+
       {/* Modal de Confirmação para Excluir Conta */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">

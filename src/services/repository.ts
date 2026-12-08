@@ -6,6 +6,7 @@ import {
   CanalExtra,
   Carne,
   CategoriaDespesa,
+  DatabaseUsageStats,
   DespesaObra,
   FormaPagamentoDespesa,
   FormaRepasse,
@@ -1631,5 +1632,207 @@ export async function addExtraCarnesBatch(
   });
   saveLocalSnapshot(next);
   return next;
+}
+
+export async function fetchDatabaseUsageStats(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+): Promise<DatabaseUsageStats> {
+  if (useSupabase && supabase) {
+    const { data, error } = await supabase.rpc('get_database_usage_stats');
+    if (error) {
+      throw new Error(
+        error.message || 'Não foi possível consultar o consumo do banco de dados.',
+      );
+    }
+    const raw = (data ?? {}) as Record<string, unknown>;
+    const dbRaw = (raw.database ?? {}) as Record<string, unknown>;
+    const stRaw = (raw.storage ?? {}) as Record<string, unknown>;
+    const breakdownRaw = Array.isArray(raw.breakdown)
+      ? (raw.breakdown as Array<Record<string, unknown>>)
+      : [];
+    const tablesRaw = Array.isArray(raw.tables)
+      ? (raw.tables as Array<Record<string, unknown>>)
+      : [];
+
+    const dbUsed = Number(dbRaw.usedBytes ?? 0);
+    const dbQuota = Math.max(1, Number(dbRaw.quotaBytes ?? 524288000));
+    const stUsed = Number(stRaw.usedBytes ?? 0);
+    const stQuota = Math.max(1, Number(stRaw.quotaBytes ?? 1073741824));
+
+    return {
+      measuredAt: String(raw.measuredAt ?? new Date().toISOString()),
+      isLocalEstimate: false,
+      database: {
+        usedBytes: dbUsed,
+        quotaBytes: dbQuota,
+        freeBytes: Number(dbRaw.freeBytes ?? Math.max(0, dbQuota - dbUsed)),
+        percentUsed: Number(dbRaw.percentUsed ?? (dbUsed / dbQuota) * 100),
+        percentFree: Number(dbRaw.percentFree ?? Math.max(0, 100 - (dbUsed / dbQuota) * 100)),
+        appTablesBytes: Number(dbRaw.appTablesBytes ?? 0),
+        systemOverheadBytes: Number(dbRaw.systemOverheadBytes ?? 0),
+      },
+      storage: {
+        usedBytes: stUsed,
+        quotaBytes: stQuota,
+        freeBytes: Number(stRaw.freeBytes ?? Math.max(0, stQuota - stUsed)),
+        percentUsed: Number(stRaw.percentUsed ?? (stUsed / stQuota) * 100),
+        percentFree: Number(stRaw.percentFree ?? Math.max(0, 100 - (stUsed / stQuota) * 100)),
+        totalObjects: Number(stRaw.totalObjects ?? 0),
+        imageBytes: Number(stRaw.imageBytes ?? 0),
+        imageCount: Number(stRaw.imageCount ?? 0),
+        pdfBytes: Number(stRaw.pdfBytes ?? 0),
+        pdfCount: Number(stRaw.pdfCount ?? 0),
+        otherBytes: Number(stRaw.otherBytes ?? 0),
+        otherCount: Number(stRaw.otherCount ?? 0),
+      },
+      breakdown: breakdownRaw.map((b) => ({
+        id: String(b.id ?? ''),
+        label: String(b.label ?? ''),
+        location: String(b.location ?? ''),
+        bytes: Number(b.bytes ?? 0),
+        count: Number(b.count ?? 0),
+        description: String(b.description ?? ''),
+      })),
+      tables: tablesRaw.map((t) => ({
+        tableName: String(t.tableName ?? ''),
+        label: String(t.label ?? ''),
+        rowCount: Number(t.rowCount ?? 0),
+        dataBytes: Number(t.dataBytes ?? 0),
+        indexBytes: Number(t.indexBytes ?? 0),
+        totalBytes: Number(t.totalBytes ?? 0),
+      })),
+    };
+  }
+
+  // Modo Local: calcula bytes aproximados do JSON salvo no navegador (limite típico 5 MB do localStorage)
+  const encoder = new TextEncoder();
+  const strBytes = (val: unknown) => encoder.encode(String(val ?? '')).length;
+  const sumObjBytes = (arr: unknown[]) => encoder.encode(JSON.stringify(arr)).length;
+
+  const textBytes =
+    current.carnes.reduce(
+      (s, c) =>
+        s +
+        strBytes(c.contribuinteNome) +
+        strBytes(c.telefone) +
+        strBytes(c.statusManual) +
+        strBytes(c.observacoes),
+      0,
+    ) +
+    current.lancamentos.reduce(
+      (s, l) =>
+        s +
+        strBytes(l.formaRepasse) +
+        strBytes(l.comprovantePixId) +
+        strBytes(l.recebidoPor) +
+        strBytes(l.observacoes),
+      0,
+    ) +
+    current.extras.reduce(
+      (s, e) =>
+        s +
+        strBytes(e.origemCanal) +
+        strBytes(e.doadorDescricao) +
+        strBytes(e.recebidoPor) +
+        strBytes(e.observacoes),
+      0,
+    ) +
+    current.despesas.reduce(
+      (s, d) =>
+        s +
+        strBytes(d.categoria) +
+        strBytes(d.descricao) +
+        strBytes(d.fornecedor) +
+        strBytes(d.observacoes),
+      0,
+    ) +
+    (current.users ?? []).reduce(
+      (s, u) => s + strBytes(u.email) + strBytes(u.nome) + strBytes(u.role),
+      0,
+    );
+
+  const carnesBytes = sumObjBytes(current.carnes);
+  const lancBytes = sumObjBytes(current.lancamentos);
+  const extraBytes = sumObjBytes(current.extras);
+  const despBytes = sumObjBytes(current.despesas);
+  const auditBytes = sumObjBytes(current.auditLogs);
+  const usersBytes = sumObjBytes(current.users ?? []);
+  const campBytes = encoder.encode(JSON.stringify(current.campanha)).length;
+
+  const usedBytes = carnesBytes + lancBytes + extraBytes + despBytes + auditBytes + usersBytes + campBytes;
+  const structBytes = Math.max(0, usedBytes - textBytes - auditBytes);
+  const localQuota = 5 * 1024 * 1024; // 5 MB estimado de localStorage
+
+  return {
+    measuredAt: new Date().toISOString(),
+    isLocalEstimate: true,
+    database: {
+      usedBytes,
+      quotaBytes: localQuota,
+      freeBytes: Math.max(0, localQuota - usedBytes),
+      percentUsed: Number(((usedBytes / localQuota) * 100).toFixed(2)),
+      percentFree: Number(Math.max(0, 100 - (usedBytes / localQuota) * 100).toFixed(2)),
+      appTablesBytes: usedBytes,
+      systemOverheadBytes: 0,
+    },
+    storage: {
+      usedBytes: 0,
+      quotaBytes: 1073741824,
+      freeBytes: 1073741824,
+      percentUsed: 0,
+      percentFree: 100,
+      totalObjects: 0,
+      imageBytes: 0,
+      imageCount: 0,
+      pdfBytes: 0,
+      pdfCount: 0,
+      otherBytes: 0,
+      otherCount: 0,
+    },
+    breakdown: [
+      {
+        id: 'images',
+        label: 'Imagens e Fotos de Comprovantes',
+        location: 'Storage de Arquivos',
+        bytes: 0,
+        count: 0,
+        description: 'No Modo Local os comprovantes não são enviados ao Storage da nuvem.',
+      },
+      {
+        id: 'text_data',
+        label: 'Textos Cadastrais e Descrições',
+        location: 'Armazenamento Local',
+        bytes: textBytes,
+        count: current.carnes.length + current.lancamentos.length + current.extras.length,
+        description: 'Nomes, telefones, observações, despesas e e-mails de usuários.',
+      },
+      {
+        id: 'numeric_struct',
+        label: 'Valores Financeiros, Datas e Chaves JSON',
+        location: 'Armazenamento Local',
+        bytes: structBytes,
+        count: current.carnes.length + current.lancamentos.length,
+        description: 'Valores, números, datas e estrutura JSON dos registros.',
+      },
+      {
+        id: 'audit_logs',
+        label: 'Histórico de Auditoria (Logs)',
+        location: 'Armazenamento Local',
+        bytes: auditBytes,
+        count: current.auditLogs.length,
+        description: 'Registros de alterações salvas no navegador.',
+      },
+    ],
+    tables: [
+      { tableName: 'carnes', label: 'Carnês e Contribuintes', rowCount: current.carnes.length, dataBytes: carnesBytes, indexBytes: 0, totalBytes: carnesBytes },
+      { tableName: 'lancamentos_carnes', label: 'Pagamentos de Parcelas', rowCount: current.lancamentos.length, dataBytes: lancBytes, indexBytes: 0, totalBytes: lancBytes },
+      { tableName: 'ingressos_extra', label: 'Entradas Extra-Carnê', rowCount: current.extras.length, dataBytes: extraBytes, indexBytes: 0, totalBytes: extraBytes },
+      { tableName: 'despesas_obra', label: 'Despesas da Obra', rowCount: current.despesas.length, dataBytes: despBytes, indexBytes: 0, totalBytes: despBytes },
+      { tableName: 'audit_logs', label: 'Logs de Auditoria', rowCount: current.auditLogs.length, dataBytes: auditBytes, indexBytes: 0, totalBytes: auditBytes },
+      { tableName: 'user_profiles', label: 'Perfis e Permissões', rowCount: (current.users ?? []).length, dataBytes: usersBytes, indexBytes: 0, totalBytes: usersBytes },
+      { tableName: 'campanhas', label: 'Configurações da Campanha', rowCount: 1, dataBytes: campBytes, indexBytes: 0, totalBytes: campBytes },
+    ],
+  };
 }
 
