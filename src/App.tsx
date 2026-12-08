@@ -5,13 +5,17 @@ import {
   Clock,
   Coins,
   Eye,
+  KeyRound,
   LayoutDashboard,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Presentation,
   RefreshCw,
   Settings,
   ShieldCheck,
+  Users,
 } from 'lucide-react';
 import {
   AppStateSnapshot,
@@ -52,6 +56,7 @@ import {
   updateCarne,
 } from './services/repository';
 import { computeCarnes, computeResumoGeral } from './utils/calculations';
+import { exportWorkbook } from './utils/excelIO';
 import { PainelResumo } from './components/PainelResumo';
 import { ControleCarnesView } from './components/ControleCarnesView';
 import { LancamentosView } from './components/LancamentosView';
@@ -62,10 +67,12 @@ import { PublicoView } from './components/PublicoView';
 import { AuthScreen } from './components/AuthScreen';
 import { SuperadminView } from './components/SuperadminView';
 import { AssembleiaView } from './components/AssembleiaView';
+import { ContribuintesView } from './components/ContribuintesView';
 
 type TabId =
   | 'resumo'
   | 'assembleia'
+  | 'contribuintes'
   | 'carnes'
   | 'lancamentos'
   | 'extras'
@@ -98,6 +105,25 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string>('');
+
+  // Menu lateral recolhido/estendido + Tempo Real
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('santuario_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [realtimeLive, setRealtimeLive] = useState<boolean>(false);
+  const [realtimeVersion, setRealtimeVersion] = useState<number>(0);
+
+  // Modal de redefinição de senha via link PASSWORD_RECOVERY
+  const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
+  const [recoveryPass, setRecoveryPass] = useState('');
+  const [recoveryConfirm, setRecoveryConfirm] = useState('');
+  const [recoverySaving, setRecoverySaving] = useState(false);
+  const [recoveryError, setRecoveryError] = useState('');
 
   // Modal de baixa
   const [baixaModalOpen, setBaixaModalOpen] = useState(false);
@@ -186,7 +212,10 @@ export function App() {
       );
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecoveryModalOpen(true);
+      }
       const user = session?.user;
       void syncSession(
         user?.id,
@@ -314,6 +343,117 @@ export function App() {
   const isReadOnlyUser = currentProfile?.role === 'leitor' && !isSuperadmin;
   const actor = currentProfile?.email ?? sessionEmail ?? 'modo-local';
 
+  // Persistência do estado recolhido/estendido do menu lateral
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('santuario_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignora indisponibilidade de localStorage
+      }
+      return next;
+    });
+  };
+
+  // Sincronização em tempo real multiusuário (Supabase Realtime + Presence) e abas locais
+  useEffect(() => {
+    if (!isSupabaseActive || !supabase || !sessionUserId || !sessionEmail) {
+      setRealtimeLive(false);
+      setOnlineCount(1);
+      const onStorage = () => {
+        void fetchAppState(false).then(setSnapshot);
+      };
+      window.addEventListener('storage', onStorage);
+      return () => window.removeEventListener('storage', onStorage);
+    }
+
+    const client = supabase;
+    let debounceTimer: number | null = null;
+
+    const refreshAllSilent = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(async () => {
+        try {
+          const prof = await fetchCurrentUserProfile(
+            true,
+            snapshot.campanha,
+            sessionUserId,
+            sessionEmail,
+            currentProfile?.nome,
+            currentProfile?.provider,
+          );
+          setCurrentProfile(prof);
+          setRealtimeVersion((v) => v + 1);
+          if (prof.ativo) {
+            const nextSnap = await fetchAppState(true);
+            setSnapshot(nextSnap);
+          }
+        } catch {
+          // Evita quebrar interface por falha transitória de rede em background
+        }
+      }, 300);
+    };
+
+    const channel = client
+      .channel('santuario-tesouraria-sync', {
+        config: { presence: { key: sessionUserId } },
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'campanhas' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'carnes' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'lancamentos_carnes' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'ingressos_extra' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'despesas_obra' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'user_profiles' },
+        refreshAllSilent,
+      )
+      .on('presence', { event: 'sync' }, () => {
+        const state = channel.presenceState();
+        setOnlineCount(Math.max(1, Object.keys(state).length));
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeLive(true);
+          void channel.track({
+            email: sessionEmail,
+            nome: currentProfile?.nome ?? sessionEmail,
+            online_at: new Date().toISOString(),
+          });
+        } else if (status === 'CHANNEL_ERROR' || status === 'CLOSED') {
+          setRealtimeLive(false);
+        }
+      });
+
+    return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      setRealtimeLive(false);
+      void client.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSupabaseActive, sessionUserId, sessionEmail]);
+
   useEffect(() => {
     if ((activeTab === 'superadmin' || activeTab === 'admin') && !isSuperadmin) {
       setActiveTab('resumo');
@@ -324,6 +464,8 @@ export function App() {
     email: string;
     nome: string;
     provider: 'google' | 'email';
+    password?: string;
+    isNewSignup?: boolean;
   }) => {
     setAuthError('');
     const normalized = loginInfo.email.trim().toLowerCase();
@@ -346,9 +488,12 @@ export function App() {
           email: normalized,
           nome: loginInfo.nome,
           role: shouldBeSuper ? 'superadmin' : 'operador',
-          // Novas contas Google locais que não são do Administrador aguardam aprovação explícita
-          ativo: shouldBeSuper || loginInfo.provider !== 'google',
+          // Novas contas (Google ou cadastro por e-mail sem Google) aguardam aprovação do Superadmin
+          ativo:
+            shouldBeSuper ||
+            (!loginInfo.isNewSignup && loginInfo.provider !== 'google'),
           provider: loginInfo.provider,
+          ...(loginInfo.password ? { localPassword: loginInfo.password } : {}),
           createdAt: new Date().toISOString(),
         };
 
@@ -363,6 +508,20 @@ export function App() {
     setSessionEmail(profile.email);
     setSessionUserId(profile.id);
     setCurrentProfile(profile);
+  };
+
+  const handleLocalResetPassword = (targetEmail: string, newPassword: string) => {
+    const normalized = targetEmail.trim().toLowerCase();
+    const nextSnap: AppStateSnapshot = {
+      ...snapshot,
+      users: (snapshot.users ?? []).map((u) =>
+        u.email.toLowerCase() === normalized
+          ? { ...u, localPassword: newPassword }
+          : u,
+      ),
+    };
+    setSnapshot(nextSnap);
+    saveLocalSnapshot(nextSnap);
   };
 
   const handleRecheckApproval = async () => {
@@ -525,6 +684,7 @@ export function App() {
         externalError={authError}
         onSuccess={() => void loadState(true)}
         onLocalLogin={handleLocalLogin}
+        onLocalResetPassword={handleLocalResetPassword}
         onOpenPublicView={() => setPublicMode(true)}
       />
     );
@@ -617,6 +777,7 @@ export function App() {
   }> = [
     { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard },
     { id: 'assembleia', label: 'Assembleia', icon: Presentation },
+    { id: 'contribuintes', label: 'Contribuintes', icon: Users },
     { id: 'carnes', label: `Controle dos ${snapshot.carnes.length} Carnês`, icon: BookOpen },
     { id: 'lancamentos', label: 'Lançamentos (Carnês)', icon: ClipboardList },
     { id: 'extras', label: 'Extra-Carnê', icon: Coins },
@@ -628,39 +789,105 @@ export function App() {
       : []),
   ];
 
+  const handleSaveRecoveryModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError('');
+    if (recoveryPass.length < 6) {
+      setRecoveryError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (recoveryPass !== recoveryConfirm) {
+      setRecoveryError('A confirmação de senha não confere.');
+      return;
+    }
+    if (!supabase) return;
+    setRecoverySaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: recoveryPass });
+      if (error) {
+        setRecoveryError(error.message);
+        return;
+      }
+      setRecoveryModalOpen(false);
+      setRecoveryPass('');
+      setRecoveryConfirm('');
+      notify('Nova senha atualizada com sucesso.');
+    } finally {
+      setRecoverySaving(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#faf6f0] lg:flex">
-      {/* Sidebar Desktop */}
-      <aside className="no-print hidden w-64 shrink-0 flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white lg:flex">
-        <div>
-          <div className="h-1.5 w-full bg-[#f2cb16]" />
-          <div className="border-b border-white/15 px-5 py-5">
-            <div className="flex items-center gap-3">
-              <img
-                src="/logo-santuario.png"
-                alt="Brasão Santuário Senhor do Bonfim"
-                className="h-14 w-12 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
-              />
-              <div className="min-w-0">
-                <span className="block text-xs font-bold tracking-wide text-[#f2cb16] uppercase">
-                  {snapshot.campanha.paroquiaNome}
-                </span>
-                {snapshot.campanha.subtituloLocal && (
-                  <div className="mt-0.5 text-[10px] tracking-wider text-amber-100/90 uppercase">
-                    {snapshot.campanha.subtituloLocal}
+    <div
+      className={`min-h-screen bg-[#faf6f0] transition-all duration-200 ${
+        sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+      }`}
+    >
+      {/* Sidebar Fixa Desktop (Recolher / Estender) */}
+      <aside
+        className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-all duration-200 ${
+          sidebarCollapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="h-1.5 w-full shrink-0 bg-[#f2cb16]" />
+
+          {/* Cabeçalho da barra fixa + botão recolher/estender */}
+          <div className="border-b border-white/15 px-3 py-4">
+            <div
+              className={`flex items-center ${
+                sidebarCollapsed ? 'flex-col gap-2.5' : 'justify-between gap-2'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src="/logo-santuario.png"
+                  alt="Brasão Santuário Senhor do Bonfim"
+                  className={`${
+                    sidebarCollapsed ? 'h-11 w-10' : 'h-12 w-10'
+                  } shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm`}
+                />
+                {!sidebarCollapsed && (
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-bold tracking-wide text-[#f2cb16] uppercase">
+                      {snapshot.campanha.paroquiaNome}
+                    </span>
+                    {snapshot.campanha.subtituloLocal && (
+                      <div className="mt-0.5 truncate text-[10px] tracking-wider text-amber-100/90 uppercase">
+                        {snapshot.campanha.subtituloLocal}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                title={sidebarCollapsed ? 'Estender menu lateral' : 'Recolher menu lateral'}
+                className="shrink-0 rounded-lg bg-[#742010] p-1.5 text-[#f2cb16] transition hover:bg-white/15"
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
+                )}
+              </button>
             </div>
-            <div className="font-display mt-3 text-lg font-bold leading-snug">
-              Gestão de Carnês
-            </div>
-            <div className="mt-0.5 text-xs text-amber-100/90">
-              {snapshot.campanha.nome}
-            </div>
+
+            {!sidebarCollapsed && (
+              <>
+                <div className="font-display mt-3 text-base font-bold leading-snug">
+                  Gestão de Carnês
+                </div>
+                <div className="mt-0.5 truncate text-[11px] text-amber-100/90">
+                  {snapshot.campanha.nome}
+                </div>
+              </>
+            )}
           </div>
 
-          <nav className="space-y-1 p-3">
+          <nav className="flex-1 space-y-1 overflow-y-auto p-2.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -668,8 +895,11 @@ export function App() {
                 <button
                   key={item.id}
                   type="button"
+                  title={item.label}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ${
+                  className={`flex w-full items-center ${
+                    sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                  } rounded-lg py-2.5 text-left text-sm font-medium transition ${
                     active
                       ? 'bg-[#faf6f0] font-semibold text-[#742010]'
                       : 'text-amber-50 hover:bg-white/10'
@@ -680,47 +910,80 @@ export function App() {
                       active ? 'text-[#9e321c]' : 'text-[#f2cb16]'
                     }`}
                   />
-                  <span>{item.label}</span>
+                  {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                 </button>
               );
             })}
           </nav>
 
           {!isReadOnlyUser && (
-            <div className="px-3 pt-2">
+            <div className="p-2.5 pt-1">
               <button
                 type="button"
+                title="Dar baixa em parcela"
                 onClick={() => handleOpenBaixa()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#f2cb16] px-3 py-2.5 text-sm font-bold text-[#2b1410] hover:bg-[#e5be10]"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#f2cb16] px-2.5 py-2.5 text-sm font-bold text-[#2b1410] hover:bg-[#e5be10]"
               >
-                <Plus className="h-4 w-4" />
-                Dar baixa em parcela
+                <Plus className="h-4 w-4 shrink-0" />
+                {!sidebarCollapsed && <span>Dar baixa em parcela</span>}
               </button>
             </div>
           )}
         </div>
 
-        <div className="border-t border-white/15 bg-[#742010] p-4 text-xs text-amber-100">
-          <div className="flex items-center justify-between">
-            <span>{isSupabaseActive ? 'Supabase conectado' : 'Modo local'}</span>
+        <div className="shrink-0 border-t border-white/15 bg-[#742010] p-3 text-xs text-amber-100">
+          <div
+            className={`flex items-center ${
+              sidebarCollapsed ? 'justify-center' : 'justify-between'
+            }`}
+            title={
+              isSupabaseActive
+                ? realtimeLive
+                  ? `Tempo real ativo (${onlineCount} online)`
+                  : 'Supabase conectado'
+                : 'Modo local'
+            }
+          >
+            {!sidebarCollapsed && (
+              <span className="truncate">
+                {isSupabaseActive
+                  ? realtimeLive
+                    ? `Tempo real · ${onlineCount} online`
+                    : 'Supabase conectado'
+                  : 'Modo local'}
+              </span>
+            )}
             <span
-              className={`h-2 w-2 rounded-full ${
-                isSupabaseActive ? 'bg-emerald-400' : 'bg-[#f2cb16]'
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                isSupabaseActive
+                  ? realtimeLive
+                    ? 'bg-emerald-400 animate-pulse'
+                    : 'bg-emerald-400'
+                  : 'bg-[#f2cb16]'
               }`}
             />
           </div>
+
           {currentProfile && (
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="truncate font-semibold text-white">{currentProfile.email}</div>
-                <div className="text-[10px] font-semibold tracking-wide text-[#f2cb16] uppercase">
-                  {isSuperadmin
-                    ? 'Superadmin'
-                    : currentProfile.role === 'leitor'
-                      ? 'Leitor'
-                      : 'Operador'}
+            <div
+              className={`mt-2 flex items-center ${
+                sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
+              }`}
+            >
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-white">
+                    {currentProfile.email}
+                  </div>
+                  <div className="text-[10px] font-semibold tracking-wide text-[#f2cb16] uppercase">
+                    {isSuperadmin
+                      ? 'Administrador'
+                      : currentProfile.role === 'leitor'
+                        ? 'Leitor'
+                        : 'Operador'}
+                  </div>
                 </div>
-              </div>
+              )}
               <button
                 type="button"
                 onClick={() => void handleLogout()}
@@ -842,7 +1105,12 @@ export function App() {
                 <PainelResumo
                   campanha={snapshot.campanha}
                   resumo={resumo}
+                  canEdit={!isReadOnlyUser}
                   onUpdateMeta={(novaMeta) => handleUpdateConfig({ metaValor: novaMeta })}
+                  onUpdateCampanha={handleUpdateConfig}
+                  onExportWorkbook={() =>
+                    exportWorkbook(snapshot, carnesComputados, resumo)
+                  }
                   onNavigateCarnesWithFilter={(cat) => {
                     setCarnesStatusFilter(cat);
                     setActiveTab('carnes');
@@ -859,6 +1127,16 @@ export function App() {
                   extras={snapshot.extras}
                   despesas={snapshot.despesas}
                   resumo={resumo}
+                />
+              )}
+
+              {activeTab === 'contribuintes' && (
+                <ContribuintesView
+                  campanha={snapshot.campanha}
+                  carnes={carnesComputados}
+                  readOnly={isReadOnlyUser}
+                  onSaveCarne={handleSaveCarne}
+                  onOpenBaixa={(carneId) => handleOpenBaixa(carneId)}
                 />
               )}
 
@@ -887,10 +1165,14 @@ export function App() {
               {activeTab === 'extras' && (
                 <ExtraCarneView
                   extras={snapshot.extras}
+                  despesas={snapshot.despesas}
                   isSupabaseMode={isSupabaseActive}
+                  readOnly={isReadOnlyUser}
                   onCreateExtra={handleCreateExtra}
                   onToggleConferido={handleToggleExtraConferido}
                   onDeleteExtra={handleDeleteExtra}
+                  onCreateDespesa={handleCreateDespesa}
+                  onDeleteDespesa={handleDeleteDespesa}
                 />
               )}
 
@@ -915,6 +1197,7 @@ export function App() {
                   useSupabase={isSupabaseActive}
                   actorEmail={actor}
                   currentUserId={sessionUserId}
+                  realtimeVersion={realtimeVersion}
                   onSnapshotChange={setSnapshot}
                   onNotify={notify}
                 />
@@ -934,6 +1217,71 @@ export function App() {
         onClose={() => setBaixaModalOpen(false)}
         onSubmit={handleCreateLancamentos}
       />
+
+      {recoveryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+            <div className="bg-[#9e321c] px-5 py-4 text-white">
+              <div className="flex items-center gap-2 text-[#f2cb16]">
+                <KeyRound className="h-5 w-5" />
+                <span className="text-xs font-bold uppercase">Recuperação de Acesso</span>
+              </div>
+              <h2 className="font-display mt-1 text-lg font-bold">
+                Definir Nova Senha
+              </h2>
+            </div>
+            <form onSubmit={handleSaveRecoveryModal} className="space-y-3.5 p-5">
+              {recoveryError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {recoveryError}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Nova senha (mín. 6 caracteres)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={recoveryPass}
+                  onChange={(e) => setRecoveryPass(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Confirmar nova senha
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={recoveryConfirm}
+                  onChange={(e) => setRecoveryConfirm(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRecoveryModalOpen(false)}
+                  className="rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#2b1410]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={recoverySaving}
+                  className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+                >
+                  {recoverySaving ? 'Salvando...' : 'Atualizar Senha'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

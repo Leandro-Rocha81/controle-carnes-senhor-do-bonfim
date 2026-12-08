@@ -2,28 +2,42 @@ import React, { useMemo, useState } from 'react';
 import { Check, CheckCircle2, Clock, Plus, Trash2 } from 'lucide-react';
 import {
   CANAIS_EXTRA,
+  CATEGORIAS_DESPESA,
   CanalExtra,
+  CategoriaDespesa,
+  DespesaObra,
+  FORMAS_PAGAMENTO_DESPESA,
+  FormaPagamentoDespesa,
   FormaRepasse,
   IngressoExtra,
 } from '../types/domain';
-import { CreateExtraInput } from '../services/repository';
+import { CreateDespesaInput, CreateExtraInput } from '../services/repository';
 import { formatCurrency, formatDateBR, formatExtraId, todayISO } from '../utils/formatters';
 
 interface ExtraCarneViewProps {
   extras: IngressoExtra[];
+  despesas?: DespesaObra[];
   isSupabaseMode: boolean;
+  readOnly?: boolean;
   onCreateExtra: (input: CreateExtraInput) => Promise<void>;
   onToggleConferido: (id: string, conferido: boolean) => Promise<void>;
   onDeleteExtra: (id: string) => Promise<void>;
+  onCreateDespesa?: (input: CreateDespesaInput) => Promise<void>;
+  onDeleteDespesa?: (id: string) => Promise<void>;
 }
 
 export function ExtraCarneView({
   extras,
+  despesas = [],
   isSupabaseMode,
+  readOnly = false,
   onCreateExtra,
   onToggleConferido,
   onDeleteExtra,
+  onCreateDespesa,
+  onDeleteDespesa,
 }: ExtraCarneViewProps) {
+  const [subTab, setSubTab] = useState<'extras' | 'despesas'>('extras');
   const [canalFilter, setCanalFilter] = useState<'todos' | CanalExtra>('todos');
   const [dataEntrada, setDataEntrada] = useState(todayISO());
   const [origemCanal, setOrigemCanal] = useState<CanalExtra>('Caixinha da Igreja');
@@ -36,6 +50,46 @@ export function ExtraCarneView({
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  // Despesas da obra (acessível ao operador também)
+  const [despData, setDespData] = useState(todayISO());
+  const [despCat, setDespCat] = useState<CategoriaDespesa>('Energia Solar');
+  const [despDesc, setDespDesc] = useState('');
+  const [despForn, setDespForn] = useState('');
+  const [despValor, setDespValor] = useState('');
+  const [despForma, setDespForma] = useState<FormaPagamentoDespesa>('Pix');
+  const [despObs, setDespObs] = useState('');
+
+  const handleSubmitDespesa = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateDespesa || readOnly) return;
+    setError('');
+    const val = Number(despValor.replace(',', '.'));
+    if (!Number.isFinite(val) || val <= 0 || !despDesc.trim()) {
+      setError('Informe descrição e valor válido para a despesa.');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await onCreateDespesa({
+        dataDespesa: despData,
+        categoria: despCat,
+        descricao: despDesc.trim(),
+        fornecedor: despForn.trim(),
+        valor: val,
+        formaPagamento: despForma,
+        observacoes: despObs.trim(),
+      });
+      setDespDesc('');
+      setDespForn('');
+      setDespValor('');
+      setDespObs('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao lançar despesa.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const totals = useMemo(() => {
     let total = 0;
@@ -93,14 +147,201 @@ export function ExtraCarneView({
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-[#9e321c]">
-          Ingressos Extra-Carnê
-        </h1>
-        <p className="text-xs text-slate-500">
-          Entradas fora dos 100 carnês: caixinha, doações ao padre, QR Code, eventos e ofertas avulsas
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold text-[#9e321c]">
+            {subTab === 'extras' ? 'Ingressos Extra-Carnê' : 'Despesas da Obra'}
+          </h1>
+          <p className="text-xs text-slate-500">
+            {subTab === 'extras'
+              ? 'Entradas fora dos carnês: caixinha, doações ao padre, QR Code, eventos e ofertas avulsas'
+              : 'Pagamentos realizados para Energia Solar, Refrigeração e materiais da obra'}
+          </p>
+        </div>
+
+        {onCreateDespesa && (
+          <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-white p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setSubTab('extras');
+              }}
+              className={`rounded-md px-3 py-1.5 font-semibold ${
+                subTab === 'extras'
+                  ? 'bg-[#9e321c] text-white'
+                  : 'text-[#6b4c43] hover:bg-[#faf6f0]'
+              }`}
+            >
+              Entradas Extra ({extras.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setSubTab('despesas');
+              }}
+              className={`rounded-md px-3 py-1.5 font-semibold ${
+                subTab === 'despesas'
+                  ? 'bg-[#9e321c] text-white'
+                  : 'text-[#6b4c43] hover:bg-[#faf6f0]'
+              }`}
+            >
+              Despesas da Obra ({despesas.length})
+            </button>
+          </div>
+        )}
       </div>
+
+      {subTab === 'despesas' && onCreateDespesa ? (
+        <div className="space-y-5">
+          {!readOnly && (
+            <form
+              onSubmit={handleSubmitDespesa}
+              className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5"
+            >
+              <h2 className="text-sm font-semibold text-[#742010]">
+                Lançar Pagamento / Despesa da Obra
+              </h2>
+              {error && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {error}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-6">
+                <input
+                  type="date"
+                  required
+                  value={despData}
+                  onChange={(e) => setDespData(e.target.value)}
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
+                />
+                <select
+                  value={despCat}
+                  onChange={(e) => setDespCat(e.target.value as CategoriaDespesa)}
+                  className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                >
+                  {CATEGORIAS_DESPESA.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  placeholder="Descrição da despesa"
+                  value={despDesc}
+                  onChange={(e) => setDespDesc(e.target.value)}
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm md:col-span-2"
+                />
+                <input
+                  type="text"
+                  placeholder="Fornecedor"
+                  value={despForn}
+                  onChange={(e) => setDespForn(e.target.value)}
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
+                />
+                <input
+                  type="number"
+                  min={0.01}
+                  step="0.01"
+                  required
+                  placeholder="Valor (R$)"
+                  value={despValor}
+                  onChange={(e) => setDespValor(e.target.value)}
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
+                />
+                <select
+                  value={despForma}
+                  onChange={(e) => setDespForma(e.target.value as FormaPagamentoDespesa)}
+                  className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                >
+                  {FORMAS_PAGAMENTO_DESPESA.map((fp) => (
+                    <option key={fp} value={fp}>
+                      {fp}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Observações / NF"
+                  value={despObs}
+                  onChange={(e) => setDespObs(e.target.value)}
+                  className="rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm md:col-span-4"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Registrar Despesa
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="overflow-hidden rounded-xl border border-[#eadfd3] bg-white">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
+                    <th className="px-3 py-2.5 font-semibold">Data</th>
+                    <th className="px-3 py-2.5 font-semibold">Categoria</th>
+                    <th className="px-3 py-2.5 font-semibold">Descrição / Fornecedor</th>
+                    <th className="px-3 py-2.5 font-semibold">Forma</th>
+                    <th className="px-3 py-2.5 text-right font-semibold">Valor</th>
+                    {!readOnly && onDeleteDespesa && <th className="px-3 py-2.5" />}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#f1e7dc]">
+                  {despesas.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-[#6b4c43]">
+                        Nenhuma despesa lançada até o momento.
+                      </td>
+                    </tr>
+                  ) : (
+                    despesas.map((d) => (
+                      <tr key={d.id} className="hover:bg-[#faf6f0]/70">
+                        <td className="px-3 py-2.5 tabular-nums">{formatDateBR(d.dataDespesa)}</td>
+                        <td className="px-3 py-2.5 font-medium text-[#742010]">{d.categoria}</td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-[#2b1410]">{d.descricao}</div>
+                          {d.fornecedor && (
+                            <div className="text-[11px] text-[#6b4c43]">{d.fornecedor}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5">{d.formaPagamento}</td>
+                        <td className="px-3 py-2.5 text-right font-bold text-rose-700 tabular-nums">
+                          {formatCurrency(d.valor)}
+                        </td>
+                        {!readOnly && onDeleteDespesa && (
+                          <td className="px-3 py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Remover despesa "${d.descricao}"?`)) {
+                                  void onDeleteDespesa(d.id);
+                                }
+                              }}
+                              className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
@@ -401,10 +642,12 @@ export function ExtraCarneView({
                   </tr>
                 ))
               )}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </>
+      )}
     </div>
   );
 }

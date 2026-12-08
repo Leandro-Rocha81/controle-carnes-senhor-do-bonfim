@@ -1,0 +1,776 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Download,
+  Edit3,
+  MessageCircle,
+  Phone,
+  Plus,
+  Search,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  Campanha,
+  Carne,
+  CarneComputado,
+  FAIXAS_SUGERIDAS,
+} from '../types/domain';
+import {
+  buildWhatsAppUrl,
+  formatCarneNumber,
+  formatCurrency,
+  formatDateBR,
+  todayISO,
+} from '../utils/formatters';
+import { StatusBadge } from './StatusBadge';
+
+interface ContribuintesViewProps {
+  campanha: Campanha;
+  carnes: CarneComputado[];
+  readOnly?: boolean;
+  onSaveCarne: (carneId: string, patch: Partial<Carne>) => Promise<void>;
+  onOpenBaixa: (carneId: string) => void;
+}
+
+type FiltroSituacao =
+  | 'cadastrados'
+  | 'todos'
+  | 'quitado'
+  | 'atrasado'
+  | 'sem_pagto'
+  | 'devolvido';
+
+export function ContribuintesView({
+  campanha,
+  carnes,
+  readOnly = false,
+  onSaveCarne,
+  onOpenBaixa,
+}: ContribuintesViewProps) {
+  const carnesDisponiveis = useMemo(
+    () => carnes.filter((c) => !c.contribuinteNome.trim() && !c.statusManual.trim()),
+    [carnes],
+  );
+
+  // Formulário de cadastro rápido de novo contribuinte
+  const [showCreateForm, setShowCreateForm] = useState(true);
+  const [selectedCarneId, setSelectedCarneId] = useState<string>(
+    carnesDisponiveis[0]?.id ?? '',
+  );
+  const [nome, setNome] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [valorMensal, setValorMensal] = useState('50');
+  const [dataEntrega, setDataEntrega] = useState(todayISO());
+  const [observacoes, setObservacoes] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  // Filtros da visão geral
+  const [busca, setBusca] = useState('');
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacao>('cadastrados');
+  const [faixaFilter, setFaixaFilter] = useState<string>('todas');
+
+  // Edição completa em modal
+  const [editing, setEditing] = useState<CarneComputado | null>(null);
+  const [editNome, setEditNome] = useState('');
+  const [editTelefone, setEditTelefone] = useState('');
+  const [editValor, setEditValor] = useState('');
+  const [editEntrega, setEditEntrega] = useState('');
+  const [editStatus, setEditStatus] = useState('');
+  const [editObs, setEditObs] = useState('');
+
+  useEffect(() => {
+    if (!selectedCarneId || !carnesDisponiveis.some((c) => c.id === selectedCarneId)) {
+      setSelectedCarneId(carnesDisponiveis[0]?.id ?? '');
+    }
+  }, [carnesDisponiveis, selectedCarneId]);
+
+  const cadastrados = useMemo(
+    () => carnes.filter((c) => Boolean(c.contribuinteNome.trim())),
+    [carnes],
+  );
+
+  const stats = useMemo(() => {
+    const ativos = cadastrados.filter((c) => !c.statusManual.trim());
+    const comTelefone = cadastrados.filter((c) => Boolean(c.telefone.trim())).length;
+    const comprometimentoMensal = ativos.reduce(
+      (s, c) => s + (c.valorSugerido ?? 0),
+      0,
+    );
+    const totalPrev12x = ativos.reduce((s, c) => s + c.previsao12x, 0);
+    return {
+      totalCadastrados: cadastrados.length,
+      ativos: ativos.length,
+      disponiveis: carnesDisponiveis.length,
+      comTelefone,
+      comprometimentoMensal,
+      totalPrev12x,
+    };
+  }, [cadastrados, carnesDisponiveis.length]);
+
+  const filtrados = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    return carnes.filter((c) => {
+      if (filtroSituacao === 'cadastrados' && !c.contribuinteNome.trim()) return false;
+      if (filtroSituacao === 'quitado' && c.statusCategoria !== 'quitado') return false;
+      if (filtroSituacao === 'atrasado' && c.statusCategoria !== 'atrasado') return false;
+      if (filtroSituacao === 'sem_pagto' && c.statusCategoria !== 'sem_pagto') return false;
+      if (filtroSituacao === 'devolvido' && c.statusCategoria !== 'devolvido') return false;
+
+      if (faixaFilter !== 'todas') {
+        if (faixaFilter === 'outros') {
+          if (
+            c.valorSugerido === null ||
+            FAIXAS_SUGERIDAS.includes(c.valorSugerido as 30 | 50 | 100 | 150)
+          ) {
+            return false;
+          }
+        } else if (c.valorSugerido !== Number(faixaFilter)) {
+          return false;
+        }
+      }
+
+      if (q) {
+        const hit =
+          formatCarneNumber(c.numero).includes(q) ||
+          c.contribuinteNome.toLowerCase().includes(q) ||
+          c.telefone.toLowerCase().includes(q) ||
+          c.observacoes.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+
+      return true;
+    });
+  }, [carnes, busca, filtroSituacao, faixaFilter]);
+
+  const handleCadastrar = async (e: React.FormEvent, abrirBaixaDepois = false) => {
+    e.preventDefault();
+    if (readOnly || !selectedCarneId || !nome.trim()) return;
+    setSaving(true);
+    setFeedback('');
+    try {
+      const parsedVal = Number(valorMensal.replace(',', '.'));
+      await onSaveCarne(selectedCarneId, {
+        contribuinteNome: nome.trim(),
+        telefone: telefone.trim(),
+        valorSugerido: Number.isFinite(parsedVal) && parsedVal > 0 ? parsedVal : null,
+        dataEntrega: dataEntrega || todayISO(),
+        statusManual: '',
+        observacoes: observacoes.trim(),
+      });
+      const targetId = selectedCarneId;
+      const targetNome = nome.trim();
+      setNome('');
+      setTelefone('');
+      setObservacoes('');
+      setFeedback(`Contribuinte "${targetNome}" cadastrado com sucesso!`);
+      if (abrirBaixaDepois) {
+        onOpenBaixa(targetId);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditModal = (c: CarneComputado) => {
+    setEditing(c);
+    setEditNome(c.contribuinteNome);
+    setEditTelefone(c.telefone);
+    setEditValor(c.valorSugerido !== null ? String(c.valorSugerido) : '');
+    setEditEntrega(c.dataEntrega);
+    setEditStatus(c.statusManual);
+    setEditObs(c.observacoes);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || readOnly) return;
+    setSaving(true);
+    try {
+      const parsedVal = Number(editValor.replace(',', '.'));
+      await onSaveCarne(editing.id, {
+        contribuinteNome: editNome.trim(),
+        telefone: editTelefone.trim(),
+        valorSugerido:
+          editValor.trim() && Number.isFinite(parsedVal) ? parsedVal : null,
+        dataEntrega: editEntrega,
+        statusManual: editStatus,
+        observacoes: editObs.trim(),
+      });
+      setEditing(null);
+      setFeedback(`Dados do Carnê ${editing.numeroFormatado} atualizados.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = [
+      'Carne',
+      'Contribuinte',
+      'Telefone',
+      'Valor Mensal',
+      'Previsao 12x',
+      'Total Pago',
+      'Parcelas Pagas',
+      'Data Entrega',
+      'Status',
+      'Observacoes',
+    ];
+    const rows = cadastrados.map((c) => [
+      c.numeroFormatado,
+      `"${c.contribuinteNome.replace(/"/g, '""')}"`,
+      `"${c.telefone.replace(/"/g, '""')}"`,
+      c.valorSugerido !== null ? c.valorSugerido.toFixed(2) : '',
+      c.previsao12x.toFixed(2),
+      c.totalPago.toFixed(2),
+      `${c.parcelasPagas}/${campanha.totalParcelas}`,
+      c.dataEntrega ? formatDateBR(c.dataEntrega) : '',
+      `"${c.statusCalculado.replace(/"/g, '""')}"`,
+      `"${c.observacoes.replace(/"/g, '""')}"`,
+    ]);
+    const csv = [header.join(';'), ...rows.map((r) => r.join(';'))].join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Contribuintes_${todayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Cabeçalho */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-xl font-bold text-[#742010]">
+            Contribuintes — Cadastro e Visão Geral
+          </h1>
+          <p className="text-xs text-[#6b4c43]">
+            Cadastre novos fiéis nos carnês disponíveis, consulte contatos completos e acompanhe
+            a situação cadastral da comunidade.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={cadastrados.length === 0}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Exportar Lista (.CSV)
+          </button>
+
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+            >
+              <UserPlus className="h-4 w-4" />
+              {showCreateForm ? 'Ocultar formulário' : 'Novo Contribuinte'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Cards de resumo dos contribuintes */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-[#6b4c43]">
+            <span>Contribuintes Cadastrados</span>
+            <Users className="h-4 w-4 text-[#9e321c]" />
+          </div>
+          <p className="tabular-nums mt-1.5 text-2xl font-bold text-[#742010]">
+            {stats.totalCadastrados}{' '}
+            <span className="text-sm font-normal text-[#6b4c43]">
+              / {carnes.length}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-[#6b4c43]">
+            {stats.ativos} ativos · {stats.disponiveis} carnês livres
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
+          <div className="text-xs font-medium text-[#6b4c43]">Comprometimento Mensal</div>
+          <p className="tabular-nums mt-1.5 text-2xl font-bold text-[#9e321c]">
+            {formatCurrency(stats.comprometimentoMensal)}
+          </p>
+          <p className="mt-1 text-xs text-[#6b4c43]">
+            Previsão 12 meses: {formatCurrency(stats.totalPrev12x)}
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
+          <div className="flex items-center justify-between text-xs font-medium text-[#6b4c43]">
+            <span>Contatos com Telefone</span>
+            <Phone className="h-4 w-4 text-[#d6942a]" />
+          </div>
+          <p className="tabular-nums mt-1.5 text-2xl font-bold text-[#742010]">
+            {stats.comTelefone}{' '}
+            <span className="text-sm font-normal text-[#6b4c43]">
+              de {stats.totalCadastrados}
+            </span>
+          </p>
+          <p className="mt-1 text-xs text-[#6b4c43]">
+            Prontos para lembrete via WhatsApp
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
+          <div className="text-xs font-medium text-[#6b4c43]">Situação Geral</div>
+          <p className="tabular-nums mt-1.5 text-2xl font-bold text-emerald-700">
+            {carnes.filter((c) => c.statusCategoria === 'quitado').length} quitado(s)
+          </p>
+          <p className="mt-1 text-xs text-rose-700">
+            {carnes.filter((c) => c.statusCategoria === 'atrasado').length} com parcela(s) em
+            atraso
+          </p>
+        </div>
+      </section>
+
+      {feedback && (
+        <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          {feedback}
+        </div>
+      )}
+
+      {/* Formulário para Cadastrar Novo Contribuinte */}
+      {!readOnly && showCreateForm && (
+        <form
+          onSubmit={(e) => void handleCadastrar(e, false)}
+          className="rounded-xl border border-[#eadfd3] bg-white p-5 space-y-4"
+        >
+          <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+            <UserPlus className="h-5 w-5 text-[#9e321c]" />
+            Cadastrar Novo Contribuinte no Carnê
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            <div className="md:col-span-3">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Carnê disponível
+              </label>
+              <select
+                value={selectedCarneId}
+                onChange={(e) => setSelectedCarneId(e.target.value)}
+                disabled={carnesDisponiveis.length === 0}
+                className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              >
+                {carnesDisponiveis.length === 0 ? (
+                  <option value="">Sem carnês livres</option>
+                ) : (
+                  carnesDisponiveis.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      Carnê Nº {c.numeroFormatado} (Livre)
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="md:col-span-5">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Nome completo *
+              </label>
+              <input
+                type="text"
+                required
+                value={nome}
+                onChange={(e) => setNome(e.target.value)}
+                placeholder="Ex: Maria Aparecida dos Santos"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Telefone / WhatsApp
+              </label>
+              <input
+                type="text"
+                value={telefone}
+                onChange={(e) => setTelefone(e.target.value)}
+                placeholder="(75) 99999-0000"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Valor mensal combinado (R$)
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FAIXAS_SUGERIDAS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setValorMensal(String(v))}
+                    className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                      valorMensal === String(v)
+                        ? 'bg-[#9e321c] text-white'
+                        : 'border border-[#d6c5b3] bg-[#faf6f0] text-[#742010]'
+                    }`}
+                  >
+                    R$ {v}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={valorMensal}
+                  onChange={(e) => setValorMensal(e.target.value)}
+                  className="w-24 rounded-lg border border-[#d6c5b3] px-2.5 py-1 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Data de entrega
+              </label>
+              <input
+                type="date"
+                value={dataEntrega}
+                onChange={(e) => setDataEntrega(e.target.value)}
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+
+            <div className="md:col-span-5">
+              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                Observações / Pastoral / Endereço
+              </label>
+              <input
+                type="text"
+                value={observacoes}
+                onChange={(e) => setObservacoes(e.target.value)}
+                placeholder="Ex: Pastoral do Dízimo, Rua B, melhor dia 10"
+                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={saving || carnesDisponiveis.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              {saving ? 'Salvando...' : 'Salvar Cadastro'}
+            </button>
+            <button
+              type="button"
+              disabled={saving || carnesDisponiveis.length === 0 || !nome.trim()}
+              onClick={(e) => void handleCadastrar(e, true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-4 py-2 text-sm font-semibold text-[#742010] hover:bg-amber-100 disabled:opacity-50"
+            >
+              Salvar e dar baixa na 1ª parcela
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Filtros + Lista Geral */}
+      <section className="space-y-4 rounded-xl border border-[#eadfd3] bg-white p-5">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#6b4c43]" />
+            <input
+              type="text"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar contribuinte por nome, telefone, nº do carnê ou observação..."
+              className="w-full rounded-lg border border-[#d6c5b3] py-2 pr-3 pl-9 text-sm focus:border-[#9e321c] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={filtroSituacao}
+              onChange={(e) => setFiltroSituacao(e.target.value as FiltroSituacao)}
+              className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-medium text-[#2b1410]"
+            >
+              <option value="cadastrados">Somente Cadastrados ({cadastrados.length})</option>
+              <option value="todos">Todos os {carnes.length} carnês</option>
+              <option value="quitado">Quitados (12/12)</option>
+              <option value="atrasado">Com Atraso</option>
+              <option value="sem_pagto">Sem Pagamento</option>
+              <option value="devolvido">Devolvidos / Desistência</option>
+            </select>
+
+            <select
+              value={faixaFilter}
+              onChange={(e) => setFaixaFilter(e.target.value)}
+              className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-medium text-[#2b1410]"
+            >
+              <option value="todas">Todas as faixas</option>
+              {FAIXAS_SUGERIDAS.map((v) => (
+                <option key={v} value={String(v)}>
+                  R$ {v}
+                </option>
+              ))}
+              <option value="outros">Outros valores</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg border border-[#eadfd3]">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
+                <th className="px-3 py-2.5 font-semibold">Carnê</th>
+                <th className="px-3 py-2.5 font-semibold">Contribuinte / Observações</th>
+                <th className="px-3 py-2.5 font-semibold">Telefone / WhatsApp</th>
+                <th className="px-3 py-2.5 font-semibold">Mensal (12x)</th>
+                <th className="px-3 py-2.5 font-semibold">Entrega</th>
+                <th className="px-3 py-2.5 font-semibold">Pagamentos</th>
+                <th className="px-3 py-2.5 font-semibold">Status</th>
+                {!readOnly && <th className="px-3 py-2.5 text-right font-semibold">Ações</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f1e7dc]">
+              {filtrados.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={readOnly ? 7 : 8}
+                    className="px-4 py-8 text-center text-[#6b4c43]"
+                  >
+                    Nenhum contribuinte encontrado para os filtros aplicados.
+                  </td>
+                </tr>
+              ) : (
+                filtrados.map((c) => {
+                  const waUrl = c.telefone
+                    ? buildWhatsAppUrl(
+                        c.telefone,
+                        `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
+                      )
+                    : null;
+                  return (
+                    <tr key={c.id} className="hover:bg-[#faf6f0]/70">
+                      <td className="px-3 py-2.5 font-mono font-bold text-[#9e321c]">
+                        {c.numeroFormatado}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-semibold text-[#2b1410]">
+                          {c.contribuinteNome || (
+                            <span className="italic text-[#6b4c43]">(Carnê livre)</span>
+                          )}
+                        </div>
+                        {c.observacoes && (
+                          <div className="mt-0.5 text-[11px] text-[#6b4c43]">
+                            {c.observacoes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {c.telefone ? (
+                          <div className="flex items-center gap-1.5">
+                            <span className="tabular-nums text-[#2b1410]">{c.telefone}</span>
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Abrir no WhatsApp"
+                                className="rounded bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 tabular-nums">
+                        {c.valorSugerido !== null ? (
+                          <div>
+                            <div className="font-semibold text-[#742010]">
+                              {formatCurrency(c.valorSugerido)}
+                            </div>
+                            <div className="text-[10px] text-[#6b4c43]">
+                              Prev: {formatCurrency(c.previsao12x)}
+                            </div>
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 tabular-nums">
+                        {c.dataEntrega ? formatDateBR(c.dataEntrega) : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 tabular-nums">
+                        <div className="font-semibold text-[#2b1410]">
+                          {c.parcelasPagas}/{campanha.totalParcelas} parc.
+                        </div>
+                        <div className="text-[10px] text-[#9e321c]">
+                          {formatCurrency(c.totalPago)}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <StatusBadge
+                          label={c.statusCalculado}
+                          categoria={c.statusCategoria}
+                        />
+                      </td>
+                      {!readOnly && (
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(c)}
+                              className="inline-flex items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenBaixa(c.id)}
+                              className="inline-flex items-center gap-1 rounded bg-[#9e321c] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#742010]"
+                            >
+                              + Baixa
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Modal de Edição Completa */}
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+            <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
+              <h2 className="font-display text-lg font-bold">
+                Editar Contribuinte — Carnê Nº {editing.numeroFormatado}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="rounded p-1 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 p-5">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Nome completo
+                </label>
+                <input
+                  type="text"
+                  value={editNome}
+                  onChange={(e) => setEditNome(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Telefone / WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={editTelefone}
+                    onChange={(e) => setEditTelefone(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Valor mensal (R$)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={editValor}
+                    onChange={(e) => setEditValor(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Data de entrega
+                  </label>
+                  <input
+                    type="date"
+                    value={editEntrega}
+                    onChange={(e) => setEditEntrega(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Situação manual
+                  </label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  >
+                    <option value="">Ativo (automático)</option>
+                    <option value="Devolvido">Devolvido</option>
+                    <option value="Desistência">Desistência</option>
+                    <option value="Cancelado">Cancelado</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Observações
+                </label>
+                <textarea
+                  rows={2}
+                  value={editObs}
+                  onChange={(e) => setEditObs(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#2b1410]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  {saving ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

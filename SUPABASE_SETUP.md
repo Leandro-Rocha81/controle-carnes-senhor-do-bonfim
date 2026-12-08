@@ -25,6 +25,9 @@ Para o Google liberar a autenticação no seu domínio, falta apenas vincular um
    - **Site URL:** `https://controle-carnes-senhor-do-bonfim.vercel.app`
    - **Redirect URLs:** adicione `https://controle-carnes-senhor-do-bonfim.vercel.app/**` e `http://localhost:5173/**`
 
+8. *(Recomendado para "Esqueci minha senha" e confirmação por código numérico de 6 dígitos)*:
+   - Em **Authentication → Email Templates** → **Reset password** e **Confirm signup**, adicione `Código de autenticação: <strong>{{ .Token }}</strong>` no corpo do e-mail para que o usuário receba tanto o link quanto o código de 6 dígitos.
+
 ## Desenvolvimento local
 
 ```powershell

@@ -40,6 +40,7 @@ interface SuperadminViewProps {
   useSupabase: boolean;
   actorEmail: string;
   currentUserId: string;
+  realtimeVersion?: number;
   onSnapshotChange: (next: AppStateSnapshot) => void;
   onNotify: (msg: string) => void;
 }
@@ -51,6 +52,7 @@ export function SuperadminView({
   useSupabase,
   actorEmail,
   currentUserId,
+  realtimeVersion = 0,
   onSnapshotChange,
   onNotify,
 }: SuperadminViewProps) {
@@ -154,7 +156,7 @@ export function SuperadminView({
       void reloadUsers();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useSupabase, snapshot.users]);
+  }, [useSupabase, snapshot.users, realtimeVersion]);
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -2,12 +2,15 @@ import { useState } from 'react';
 import {
   AlertCircle,
   Check,
+  Download,
   Edit3,
   Eye,
   Landmark,
+  SlidersHorizontal,
   Sun,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   Campanha,
@@ -19,7 +22,10 @@ import { formatCurrency, formatPercent } from '../utils/formatters';
 interface PainelResumoProps {
   campanha: Campanha;
   resumo: ResumoGeralComputado;
+  canEdit?: boolean;
   onUpdateMeta: (novaMeta: number) => Promise<void>;
+  onUpdateCampanha?: (patch: Partial<Campanha>) => Promise<void>;
+  onExportWorkbook?: () => void;
   onNavigateCarnesWithFilter: (cat: StatusCategoria | 'todos') => void;
   onOpenPublicView: () => void;
 }
@@ -65,13 +71,26 @@ const STATUS_ROWS: Array<{
 export function PainelResumo({
   campanha,
   resumo,
+  canEdit = true,
   onUpdateMeta,
+  onUpdateCampanha,
+  onExportWorkbook,
   onNavigateCarnesWithFilter,
   onOpenPublicView,
 }: PainelResumoProps) {
   const [editingMeta, setEditingMeta] = useState(false);
   const [metaDraft, setMetaDraft] = useState(String(campanha.metaValor));
   const [savingMeta, setSavingMeta] = useState(false);
+  const [metaError, setMetaError] = useState('');
+
+  // Modal de edição operacional (Meta, Dias atraso, Chave Pix) para Operador e Superadmin
+  const [configModalOpen, setConfigModalOpen] = useState(false);
+  const [cfgNome, setCfgNome] = useState(campanha.nome);
+  const [cfgMeta, setCfgMeta] = useState(String(campanha.metaValor));
+  const [cfgDias, setCfgDias] = useState(String(campanha.diasAlertaAtraso));
+  const [cfgPix, setCfgPix] = useState(campanha.chavePixOficial);
+  const [cfgPublico, setCfgPublico] = useState(campanha.painelPublicoAtivo);
+  const [savingCfg, setSavingCfg] = useState(false);
 
   const progressPct = Math.min(100, Math.max(0, resumo.percentualMeta * 100));
   const maxParcelaValor = Math.max(
@@ -92,11 +111,45 @@ export function PainelResumo({
     const val = Number(metaDraft.replace(',', '.'));
     if (!Number.isFinite(val) || val <= 0) return;
     setSavingMeta(true);
+    setMetaError('');
     try {
       await onUpdateMeta(val);
       setEditingMeta(false);
+    } catch (err) {
+      setMetaError(err instanceof Error ? err.message : 'Erro ao atualizar meta.');
     } finally {
       setSavingMeta(false);
+    }
+  };
+
+  const openConfigModal = () => {
+    setCfgNome(campanha.nome);
+    setCfgMeta(String(campanha.metaValor));
+    setCfgDias(String(campanha.diasAlertaAtraso));
+    setCfgPix(campanha.chavePixOficial);
+    setCfgPublico(campanha.painelPublicoAtivo);
+    setMetaError('');
+    setConfigModalOpen(true);
+  };
+
+  const handleSaveOperacionalConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdateCampanha) return;
+    setSavingCfg(true);
+    setMetaError('');
+    try {
+      await onUpdateCampanha({
+        nome: cfgNome.trim() || campanha.nome,
+        metaValor: Number(cfgMeta) > 0 ? Number(cfgMeta) : campanha.metaValor,
+        diasAlertaAtraso: Number(cfgDias) > 0 ? Number(cfgDias) : campanha.diasAlertaAtraso,
+        chavePixOficial: cfgPix.trim(),
+        painelPublicoAtivo: cfgPublico,
+      });
+      setConfigModalOpen(false);
+    } catch (err) {
+      setMetaError(err instanceof Error ? err.message : 'Erro ao salvar ajustes.');
+    } finally {
+      setSavingCfg(false);
     }
   };
 
@@ -133,7 +186,27 @@ export function PainelResumo({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {canEdit && onUpdateCampanha && (
+                <button
+                  type="button"
+                  onClick={openConfigModal}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#f2cb16] px-3.5 py-2 text-xs font-bold text-[#2b1410] hover:bg-[#e5be10]"
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  Ajustar meta &amp; Pix
+                </button>
+              )}
+              {onExportWorkbook && (
+                <button
+                  type="button"
+                  onClick={onExportWorkbook}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/20"
+                >
+                  <Download className="h-4 w-4" />
+                  Baixar Excel
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenPublicView}
@@ -180,7 +253,7 @@ export function PainelResumo({
                     Cancelar
                   </button>
                 </div>
-              ) : (
+              ) : canEdit ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -192,6 +265,10 @@ export function PainelResumo({
                   <span className="tabular-nums">{formatCurrency(resumo.metaValor)}</span>
                   <Edit3 className="h-3.5 w-3.5 text-amber-700" />
                 </button>
+              ) : (
+                <span className="tabular-nums rounded-md bg-amber-50 px-2.5 py-1 text-sm font-bold text-amber-900 ring-1 ring-amber-200">
+                  {formatCurrency(resumo.metaValor)}
+                </span>
               )}
             </div>
 
@@ -214,6 +291,11 @@ export function PainelResumo({
               style={{ width: `${progressPct}%` }}
             />
           </div>
+          {metaError && (
+            <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {metaError}
+            </div>
+          )}
         </div>
       </section>
 
@@ -538,6 +620,112 @@ export function PainelResumo({
           ))}
         </div>
       </section>
+
+      {configModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+            <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
+              <h2 className="font-display text-lg font-bold">
+                Ajustes Operacionais da Campanha
+              </h2>
+              <button
+                type="button"
+                onClick={() => setConfigModalOpen(false)}
+                className="rounded p-1 hover:bg-white/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveOperacionalConfig} className="space-y-3.5 p-5">
+              {metaError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {metaError}
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Nome da Campanha
+                </label>
+                <input
+                  type="text"
+                  value={cfgNome}
+                  onChange={(e) => setCfgNome(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Meta do projeto (R$)
+                  </label>
+                  <input
+                    type="number"
+                    min={100}
+                    step="100"
+                    value={cfgMeta}
+                    onChange={(e) => setCfgMeta(e.target.value)}
+                    className="tabular-nums w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    Dias p/ atraso
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={cfgDias}
+                    onChange={(e) => setCfgDias(e.target.value)}
+                    className="tabular-nums w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Chave Pix Oficial da Campanha
+                </label>
+                <input
+                  type="text"
+                  value={cfgPix}
+                  onChange={(e) => setCfgPix(e.target.value)}
+                  placeholder="CNPJ, e-mail ou telefone Pix"
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-[#2b1410]">
+                <input
+                  type="checkbox"
+                  checked={cfgPublico}
+                  onChange={(e) => setCfgPublico(e.target.checked)}
+                  className="rounded border-[#d6c5b3]"
+                />
+                Exibir painel público de transparência (?publico=1)
+              </label>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setConfigModalOpen(false)}
+                  className="rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#2b1410]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCfg}
+                  className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  {savingCfg ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

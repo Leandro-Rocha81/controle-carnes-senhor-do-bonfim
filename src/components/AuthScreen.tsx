@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Eye, Lock, ShieldCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  KeyRound,
+  Lock,
+  Mail,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
 import { AppUserProfile } from '../types/domain';
 import {
   isSupabaseConfigured,
@@ -18,9 +27,18 @@ interface AuthScreenProps {
   localUsers: AppUserProfile[];
   externalError?: string;
   onSuccess: () => void;
-  onLocalLogin: (profile: { email: string; nome: string; provider: 'google' | 'email' }) => void;
+  onLocalLogin: (profile: {
+    email: string;
+    nome: string;
+    provider: 'google' | 'email';
+    password?: string;
+    isNewSignup?: boolean;
+  }) => void;
+  onLocalResetPassword?: (email: string, newPassword: string) => void;
   onOpenPublicView: () => void;
 }
+
+type AuthViewMode = 'login' | 'signup' | 'forgot';
 
 function GoogleIcon() {
   return (
@@ -56,21 +74,56 @@ export function AuthScreen({
   externalError,
   onSuccess,
   onLocalLogin,
+  onLocalResetPassword,
   onOpenPublicView,
 }: AuthScreenProps) {
+  const [mode, setMode] = useState<AuthViewMode>('login');
+
+  // Login
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localGoogleEmail, setLocalGoogleEmail] = useState(superadminEmail || '');
   const [localGoogleNome, setLocalGoogleNome] = useState('');
   const [showLocalGooglePrompt, setShowLocalGooglePrompt] = useState(false);
+
+  // Cadastro por e-mail
+  const [signupNome, setSignupNome] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupConfirm, setSignupConfirm] = useState('');
+  const [signupAwaitConfirm, setSignupAwaitConfirm] = useState(false);
+  const [signupOtp, setSignupOtp] = useState('');
+
+  // Esqueci minha senha (código OTP por e-mail)
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotStep, setForgotStep] = useState<'request' | 'verify' | 'done'>('request');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPass, setForgotNewPass] = useState('');
+  const [forgotConfirmPass, setForgotConfirmPass] = useState('');
+  const [localSimCode, setLocalSimCode] = useState('');
+
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
 
   const activeError = error || externalError || '';
 
-  const handleGoogleLogin = async () => {
+  const resetMessages = () => {
     setError('');
+    setInfoMsg('');
+  };
+
+  const switchMode = (nextMode: AuthViewMode) => {
+    resetMessages();
+    setMode(nextMode);
+    setSignupAwaitConfirm(false);
+    setForgotStep('request');
+    setLocalSimCode('');
+  };
+
+  const handleGoogleLogin = async () => {
+    resetMessages();
     if (!isSupabaseConfigured || !supabase) {
       setShowLocalGooglePrompt((v) => !v);
       return;
@@ -94,7 +147,7 @@ export function AuthScreen({
           }
         }
       } catch {
-        // Se a checagem prévia falhar por rede/CSP, prossegue com o fluxo padrão
+        // Prossegue com o fluxo padrão caso a consulta prévia falhe
       }
 
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
@@ -119,6 +172,7 @@ export function AuthScreen({
 
   const handleLocalGoogleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    resetMessages();
     const normalized = localGoogleEmail.trim().toLowerCase();
     if (!normalized || !normalized.includes('@')) {
       setError('Informe um e-mail Google válido.');
@@ -134,19 +188,15 @@ export function AuthScreen({
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    resetMessages();
 
     if (!isSupabaseConfigured || !supabase) {
       const normalized = email.trim().toLowerCase();
       const matched = localUsers.find((u) => u.email.toLowerCase() === normalized);
       if (!matched) {
         setError(
-          'Usuário não encontrado no Modo Local. Entre com "Modo Local rápido" ou cadastre este e-mail no Painel Superadmin.',
+          'Usuário não encontrado no Modo Local. Crie uma conta abaixo ou entre pelo modo Administrador.',
         );
-        return;
-      }
-      if (!matched.ativo) {
-        setError('Usuário bloqueado pelo Superadministrador.');
         return;
       }
       if (matched.localPassword && matched.localPassword !== password) {
@@ -169,7 +219,7 @@ export function AuthScreen({
       });
       if (authErr) {
         setError(
-          'E-mail ou senha inválidos. Verifique seu acesso ou entre com sua conta Google.',
+          'E-mail ou senha inválidos, ou e-mail ainda não confirmado. Confira seus dados ou use "Esqueci minha senha".',
         );
         return;
       }
@@ -179,9 +229,203 @@ export function AuthScreen({
     }
   };
 
+  const handleEmailSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMessages();
+    const normalized = signupEmail.trim().toLowerCase();
+    const nome = signupNome.trim();
+
+    if (!nome) {
+      setError('Informe seu nome completo.');
+      return;
+    }
+    if (!normalized || !normalized.includes('@')) {
+      setError('Informe um e-mail válido.');
+      return;
+    }
+    if (signupPassword.length < 6) {
+      setError('A senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (signupPassword !== signupConfirm) {
+      setError('A confirmação de senha não confere.');
+      return;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      if (localUsers.some((u) => u.email.toLowerCase() === normalized)) {
+        setError('Já existe uma conta cadastrada com este e-mail.');
+        return;
+      }
+      onLocalLogin({
+        email: normalized,
+        nome,
+        provider: 'email',
+        password: signupPassword,
+        isNewSignup: true,
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { data, error: signUpErr } = await supabase.auth.signUp({
+        email: normalized,
+        password: signupPassword,
+        options: {
+          data: { full_name: nome },
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (signUpErr) {
+        setError(signUpErr.message);
+        return;
+      }
+
+      if (data.session) {
+        onSuccess();
+        return;
+      }
+
+      setSignupAwaitConfirm(true);
+      setInfoMsg(
+        `Conta pré-cadastrada! Enviamos uma confirmação para ${normalized}. Se o e-mail trouxe um código de 6 dígitos, informe abaixo (ou clique no link do e-mail). Depois de confirmar, o Administrador precisará aprovar seu acesso.`,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifySignupOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMessages();
+    if (!supabase) return;
+    setLoading(true);
+    try {
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        email: signupEmail.trim().toLowerCase(),
+        token: signupOtp.trim(),
+        type: 'signup',
+      });
+      if (otpErr) {
+        setError(`Código inválido ou expirado: ${otpErr.message}`);
+        return;
+      }
+      onSuccess();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendRecoveryCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMessages();
+    const normalized = forgotEmail.trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) {
+      setError('Informe um e-mail válido.');
+      return;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      const exists = localUsers.some((u) => u.email.toLowerCase() === normalized);
+      if (!exists) {
+        setError('Nenhuma conta local encontrada com este e-mail.');
+        return;
+      }
+      const generated = String(Math.floor(100000 + Math.random() * 900000));
+      setLocalSimCode(generated);
+      setForgotStep('verify');
+      setInfoMsg(
+        `Modo Local: código de verificação gerado (${generated}) para testar a redefinição.`,
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: recErr } = await supabase.auth.resetPasswordForEmail(normalized, {
+        redirectTo: window.location.origin,
+      });
+      if (recErr) {
+        setError(recErr.message);
+        return;
+      }
+      setForgotStep('verify');
+      setInfoMsg(
+        `Enviamos um e-mail de recuperação para ${normalized}. Digite abaixo o código de autenticação recebido no seu e-mail (ou, se recebeu link, clique nele para redefinir direto).`,
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyRecoveryCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    resetMessages();
+    const normalized = forgotEmail.trim().toLowerCase();
+
+    if (forgotNewPass.length < 6) {
+      setError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (forgotNewPass !== forgotConfirmPass) {
+      setError('A confirmação da nova senha não confere.');
+      return;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      if (forgotOtp.trim() !== localSimCode) {
+        setError('Código de verificação incorreto.');
+        return;
+      }
+      onLocalResetPassword?.(normalized, forgotNewPass);
+      setForgotStep('done');
+      setInfoMsg('Senha alterada com sucesso! Agora já pode entrar com sua nova senha.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { error: verifyErr } = await supabase.auth.verifyOtp({
+        email: normalized,
+        token: forgotOtp.trim(),
+        type: 'recovery',
+      });
+      if (verifyErr) {
+        setError(
+          `Código inválido ou expirado (${verifyErr.message}). Confira o código enviado por e-mail ou peça um novo.`,
+        );
+        return;
+      }
+
+      const { error: updErr } = await supabase.auth.updateUser({
+        password: forgotNewPass,
+      });
+      if (updErr) {
+        setError(updErr.message);
+        return;
+      }
+
+      await supabase.auth.signOut();
+      setForgotStep('done');
+      setInfoMsg('Nova senha cadastrada com sucesso! Já pode entrar com e-mail e senha.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-sm">
+    <div
+      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#7e2212] p-4"
+      style={{
+        backgroundImage:
+          "radial-gradient(circle at 50% 45%, rgba(158, 50, 28, 0.35), rgba(74, 18, 8, 0.78)), url('/mosaico-carne.png')",
+        backgroundRepeat: 'no-repeat, repeat',
+        backgroundSize: 'cover, 240px auto',
+        backgroundPosition: 'center, center',
+      }}
+    >
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-2xl border border-[#f2cb16]/45 bg-white shadow-2xl">
         <div className="h-2 w-full bg-[#f2cb16]" />
 
         <div className="bg-[#9e321c] px-6 py-6 text-white">
@@ -218,8 +462,8 @@ export function AuthScreen({
         <div className="space-y-4 p-6">
           {!isSupabaseConfigured && (
             <div className="rounded-lg border border-amber-300 bg-[#fdf6dc] px-3 py-2.5 text-xs text-[#742010]">
-              <strong>Modo Local (Navegador):</strong> Conecte o Supabase no <code>.env.local</code>{' '}
-              para login Google real na nuvem, ou teste os perfis localmente abaixo.
+              <strong>Modo Local (Navegador):</strong> Ambiente sem conexão Supabase neste
+              momento. Todas as telas e aprovações podem ser testadas localmente.
             </div>
           )}
 
@@ -229,117 +473,377 @@ export function AuthScreen({
             </div>
           )}
 
-          {permitirLoginGoogle && (
-            <div className="space-y-3">
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={googleLoading}
-                className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#d6c5b3] bg-white px-4 py-2.5 text-sm font-semibold text-[#2b1410] transition hover:border-[#9e321c] hover:bg-[#faf6f0] disabled:opacity-50"
-              >
-                <GoogleIcon />
-                {googleLoading
-                  ? 'Conectando ao Google...'
-                  : 'Entrar ou criar conta com Google'}
-              </button>
-              <p className="text-center text-[11px] text-[#6b4c43]">
-                Novas contas criadas com Google dependem de autorização do Administrador para acessar
-                os dados.
-              </p>
+          {infoMsg && (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+              {infoMsg}
+            </div>
+          )}
 
-              {!isSupabaseConfigured && showLocalGooglePrompt && (
-                <form
-                  onSubmit={handleLocalGoogleSubmit}
-                  className="space-y-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3"
-                >
-                  <p className="text-[11px] font-semibold text-[#742010]">
-                    Simular conta Google no Modo Local
+          {/* MODO LOGIN */}
+          {mode === 'login' && (
+            <>
+              {permitirLoginGoogle && (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={googleLoading}
+                    className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#d6c5b3] bg-white px-4 py-2.5 text-sm font-semibold text-[#2b1410] transition hover:border-[#9e321c] hover:bg-[#faf6f0] disabled:opacity-50"
+                  >
+                    <GoogleIcon />
+                    {googleLoading
+                      ? 'Conectando ao Google...'
+                      : 'Entrar ou criar conta com Google'}
+                  </button>
+                  <p className="text-center text-[11px] text-[#6b4c43]">
+                    Novas contas dependem de autorização do Administrador para acessar os dados.
                   </p>
+
+                  {!isSupabaseConfigured && showLocalGooglePrompt && (
+                    <form
+                      onSubmit={handleLocalGoogleSubmit}
+                      className="space-y-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3"
+                    >
+                      <p className="text-[11px] font-semibold text-[#742010]">
+                        Simular conta Google no Modo Local
+                      </p>
+                      <input
+                        type="email"
+                        required
+                        value={localGoogleEmail}
+                        onChange={(e) => setLocalGoogleEmail(e.target.value)}
+                        placeholder="seu-email@gmail.com"
+                        className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs focus:border-[#9e321c] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={localGoogleNome}
+                        onChange={(e) => setLocalGoogleNome(e.target.value)}
+                        placeholder="Seu nome (opcional)"
+                        className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs focus:border-[#9e321c] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="w-full rounded-lg bg-[#9e321c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#742010]"
+                      >
+                        Continuar como esta conta Google
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="relative flex items-center py-1">
+                    <div className="flex-grow border-t border-[#eadfd3]" />
+                    <span className="mx-3 shrink-0 text-[11px] text-[#6b4c43]">
+                      ou entre com e-mail e senha
+                    </span>
+                    <div className="flex-grow border-t border-[#eadfd3]" />
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleEmailLogin} className="space-y-3.5">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                    E-mail
+                  </label>
                   <input
                     type="email"
                     required
-                    value={localGoogleEmail}
-                    onChange={(e) => setLocalGoogleEmail(e.target.value)}
-                    placeholder="seu-email@gmail.com"
-                    className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs focus:border-[#9e321c] focus:outline-none"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="tesouraria@santuariobonfim.org"
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
                   />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="block text-xs font-medium text-[#2b1410]">Senha</label>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('forgot')}
+                      className="text-xs font-medium text-[#9e321c] hover:underline"
+                    >
+                      Esqueci minha senha
+                    </button>
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  <Lock className="h-4 w-4" />
+                  {loading ? 'Entrando...' : 'Entrar com E-mail e Senha'}
+                </button>
+              </form>
+
+              <button
+                type="button"
+                onClick={() => switchMode('signup')}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-[#faf6f0] px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+              >
+                <UserPlus className="h-4 w-4 text-[#9e321c]" />
+                Criar conta com E-mail e Senha (requer aprovação)
+              </button>
+
+              {!isSupabaseConfigured && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLocalLogin({
+                      email: superadminEmail || 'superadmin@santuariobonfim.local',
+                      nome: 'Superadministrador (Local)',
+                      provider: 'email',
+                    })
+                  }
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-amber-100"
+                >
+                  <ShieldCheck className="h-4 w-4 text-[#9e321c]" />
+                  Entrar direto no Modo Local (com Administrador)
+                </button>
+              )}
+            </>
+          )}
+
+          {/* MODO CADASTRO POR E-MAIL (SEM GOOGLE) */}
+          {mode === 'signup' && (
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#742010]">
+                  Criar Conta sem Google
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#9e321c] hover:underline"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Voltar ao login
+                </button>
+              </div>
+
+              {!signupAwaitConfirm ? (
+                <form onSubmit={handleEmailSignUp} className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                      Nome completo
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={signupNome}
+                      onChange={(e) => setSignupNome(e.target.value)}
+                      placeholder="Ex: Maria da Secretaria"
+                      className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                      E-mail
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={signupEmail}
+                      onChange={(e) => setSignupEmail(e.target.value)}
+                      placeholder="seu-email@dominio.com"
+                      className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                        Senha (mín. 6)
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={signupPassword}
+                        onChange={(e) => setSignupPassword(e.target.value)}
+                        className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                        Confirmar senha
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={signupConfirm}
+                        onChange={(e) => setSignupConfirm(e.target.value)}
+                        className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#6b4c43]">
+                    Após criar a conta, seu acesso ficará pendente até que o{' '}
+                    <strong>Administrador</strong> autorize seu usuário.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    {loading ? 'Criando conta...' : 'Solicitar Cadastro'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifySignupOtp} className="space-y-3">
+                  <label className="block text-xs font-medium text-[#2b1410]">
+                    Código de confirmação (6 dígitos, se enviado por e-mail)
+                  </label>
                   <input
                     type="text"
-                    value={localGoogleNome}
-                    onChange={(e) => setLocalGoogleNome(e.target.value)}
-                    placeholder="Seu nome (opcional)"
-                    className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs focus:border-[#9e321c] focus:outline-none"
+                    required
+                    value={signupOtp}
+                    onChange={(e) => setSignupOtp(e.target.value)}
+                    placeholder="Ex: 123456"
+                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-center font-mono text-base tracking-widest focus:border-[#9e321c] focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="w-full rounded-lg bg-[#9e321c] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#742010]"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
                   >
-                    Continuar como esta conta Google
+                    <CheckCircle2 className="h-4 w-4" />
+                    Validar código de cadastro
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          {/* MODO ESQUECI MINHA SENHA (CÓDIGO NO E-MAIL) */}
+          {mode === 'forgot' && (
+            <div className="space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#742010]">
+                  Recuperar Senha por E-mail
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#9e321c] hover:underline"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Voltar ao login
+                </button>
+              </div>
+
+              {forgotStep === 'request' && (
+                <form onSubmit={handleSendRecoveryCode} className="space-y-3">
+                  <p className="text-xs text-[#6b4c43]">
+                    Informe o e-mail da sua conta. Enviaremos um código/autorização de recuperação
+                    para cadastrar uma nova senha.
+                  </p>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                      E-mail cadastrado
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="seu-email@dominio.com"
+                      className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  >
+                    <Mail className="h-4 w-4" />
+                    {loading ? 'Enviando...' : 'Enviar código para o meu e-mail'}
                   </button>
                 </form>
               )}
 
-              <div className="relative flex items-center py-1">
-                <div className="flex-grow border-t border-[#eadfd3]" />
-                <span className="mx-3 shrink-0 text-[11px] text-[#6b4c43]">
-                  ou entrar com e-mail cadastrado
-                </span>
-                <div className="flex-grow border-t border-[#eadfd3]" />
-              </div>
+              {forgotStep === 'verify' && (
+                <form onSubmit={handleVerifyRecoveryCode} className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                      Código de autenticação recebido no e-mail
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={forgotOtp}
+                      onChange={(e) => setForgotOtp(e.target.value)}
+                      placeholder="000000"
+                      className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-center font-mono text-base tracking-widest focus:border-[#9e321c] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                        Nova senha (mín. 6)
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={forgotNewPass}
+                        onChange={(e) => setForgotNewPass(e.target.value)}
+                        className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                        Confirmar senha
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={forgotConfirmPass}
+                        onChange={(e) => setForgotConfirmPass(e.target.value)}
+                        className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  >
+                    <KeyRound className="h-4 w-4" />
+                    {loading ? 'Validando...' : 'Validar código e salvar nova senha'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForgotStep('request')}
+                    className="w-full text-center text-xs font-medium text-[#6b4c43] hover:underline"
+                  >
+                    Não recebeu? Reenviar código
+                  </button>
+                </form>
+              )}
+
+              {forgotStep === 'done' && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010]"
+                >
+                  Ir para o Login com Nova Senha
+                </button>
+              )}
             </div>
-          )}
-
-          <form onSubmit={handleEmailLogin} className="space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                E-mail do operador(a)
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="tesouraria@santuariobonfim.org"
-                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#2b1410]">Senha</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
-            >
-              <Lock className="h-4 w-4" />
-              {loading ? 'Entrando...' : 'Entrar com E-mail e Senha'}
-            </button>
-          </form>
-
-          {!isSupabaseConfigured && (
-            <button
-              type="button"
-              onClick={() =>
-                onLocalLogin({
-                  email: superadminEmail || 'superadmin@santuariobonfim.local',
-                  nome: 'Superadministrador (Local)',
-                  provider: 'email',
-                })
-              }
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-amber-100"
-            >
-              <ShieldCheck className="h-4 w-4 text-[#9e321c]" />
-              Entrar direto no Modo Local (com Superadmin)
-            </button>
           )}
 
           <div className="border-t border-[#eadfd3] pt-3 text-center">
