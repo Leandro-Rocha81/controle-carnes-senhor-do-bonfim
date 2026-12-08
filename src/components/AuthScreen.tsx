@@ -92,9 +92,8 @@ export function AuthScreen({
   const [signupPassword, setSignupPassword] = useState('');
   const [signupConfirm, setSignupConfirm] = useState('');
   const [signupAwaitConfirm, setSignupAwaitConfirm] = useState(false);
-  const [signupOtp, setSignupOtp] = useState('');
 
-  // Esqueci minha senha (código OTP por e-mail)
+  // Esqueci minha senha (link ou código OTP por e-mail)
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotStep, setForgotStep] = useState<'request' | 'verify' | 'done'>('request');
   const [forgotOtp, setForgotOtp] = useState('');
@@ -278,7 +277,14 @@ export function AuthScreen({
         },
       });
       if (signUpErr) {
-        setError(signUpErr.message);
+        const msg = signUpErr.message.toLowerCase();
+        if (msg.includes('already registered')) {
+          setError('Este e-mail já está cadastrado. Tente entrar ou use "Esqueci minha senha".');
+        } else if (msg.includes('rate limit')) {
+          setError('Limite temporário de envio de e-mails atingido. Aguarde alguns minutos e tente novamente.');
+        } else {
+          setError(signUpErr.message);
+        }
         return;
       }
 
@@ -289,29 +295,38 @@ export function AuthScreen({
 
       setSignupAwaitConfirm(true);
       setInfoMsg(
-        `Conta pré-cadastrada! Enviamos uma confirmação para ${normalized}. Se o e-mail trouxe um código de 6 dígitos, informe abaixo (ou clique no link do e-mail). Depois de confirmar, o Administrador precisará aprovar seu acesso.`,
+        `Cadastro pré-realizado! Não é enviado um código — enviamos um link de verificação para ${normalized}. Acesse seu e-mail, clique no link de confirmação e depois aguarde a autorização do Administrador.`,
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleVerifySignupOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleResendVerificationLink = async () => {
     resetMessages();
-    if (!supabase) return;
+    const normalized = signupEmail.trim().toLowerCase();
+    if (!supabase || !normalized) return;
     setLoading(true);
     try {
-      const { error: otpErr } = await supabase.auth.verifyOtp({
-        email: signupEmail.trim().toLowerCase(),
-        token: signupOtp.trim(),
+      const { error: resendErr } = await supabase.auth.resend({
         type: 'signup',
+        email: normalized,
+        options: {
+          emailRedirectTo: window.location.origin,
+        },
       });
-      if (otpErr) {
-        setError(`Código inválido ou expirado: ${otpErr.message}`);
+      if (resendErr) {
+        const msg = resendErr.message.toLowerCase();
+        if (msg.includes('rate limit') || msg.includes('security purposes')) {
+          setError('Aguarde alguns segundos antes de solicitar um novo link de verificação.');
+        } else {
+          setError(`Não foi possível reenviar o link: ${resendErr.message}`);
+        }
         return;
       }
-      onSuccess();
+      setInfoMsg(
+        `Novo link de verificação enviado para ${normalized}. Confira também a pasta Spam / Lixo Eletrônico.`,
+      );
     } finally {
       setLoading(false);
     }
@@ -659,7 +674,7 @@ export function AuthScreen({
                       className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                         Senha (mín. 6)
@@ -687,9 +702,10 @@ export function AuthScreen({
                       />
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#6b4c43]">
-                    Após criar a conta, seu acesso ficará pendente até que o{' '}
-                    <strong>Administrador</strong> autorize seu usuário.
+                  <p className="rounded-lg border border-[#eadfd3] bg-[#faf6f0] px-3 py-2 text-[11px] leading-relaxed text-[#6b4c43]">
+                    Você receberá um <strong>link de verificação</strong> por e-mail (não enviamos
+                    código). Após clicar no link para confirmar seu endereço, seu acesso ficará
+                    pendente até a aprovação do <strong>Administrador</strong>.
                   </p>
                   <button
                     type="submit"
@@ -697,31 +713,49 @@ export function AuthScreen({
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <UserPlus className="h-4 w-4" />
-                    {loading ? 'Criando conta...' : 'Solicitar Cadastro'}
+                    {loading ? 'Enviando link...' : 'Solicitar Cadastro e Enviar Link'}
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifySignupOtp} className="space-y-3">
-                  <label className="block text-xs font-medium text-[#2b1410]">
-                    Código de confirmação (6 dígitos, se enviado por e-mail)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={signupOtp}
-                    onChange={(e) => setSignupOtp(e.target.value)}
-                    placeholder="Ex: 123456"
-                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-center font-mono text-base tracking-widest focus:border-[#9e321c] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Validar código de cadastro
-                  </button>
-                </form>
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-[#2b1410]">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-bold text-emerald-950">
+                        Link de verificação enviado!
+                      </div>
+                      <p className="leading-relaxed text-emerald-900">
+                        Para concluir seu pré-cadastro, <strong>não é necessário digitar código</strong>:
+                        enviamos um <strong>link de verificação</strong> para{' '}
+                        <strong>{signupEmail.trim().toLowerCase()}</strong>.
+                      </p>
+                      <ol className="list-decimal space-y-1 pl-4 text-emerald-900">
+                        <li>Abra o seu e-mail (confira também a pasta Spam / Promoções).</li>
+                        <li>Clique no link de confirmação para ativar seu e-mail.</li>
+                        <li>Depois, aguarde a liberação do Administrador para acessar os dados.</li>
+                      </ol>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void handleResendVerificationLink()}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60 disabled:opacity-50"
+                    >
+                      <Mail className="h-3.5 w-3.5" />
+                      {loading ? 'Reenviando...' : 'Não recebeu? Reenviar link de verificação'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchMode('login')}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+                    >
+                      Voltar para o Login
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -788,7 +822,7 @@ export function AuthScreen({
                       className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-center font-mono text-base tracking-widest focus:border-[#9e321c] focus:outline-none"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-medium text-[#2b1410]">
                         Nova senha (mín. 6)

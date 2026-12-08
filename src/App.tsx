@@ -10,7 +10,6 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   Presentation,
   RefreshCw,
   Settings,
@@ -119,6 +118,7 @@ export function App() {
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [realtimeLive, setRealtimeLive] = useState<boolean>(false);
   const [realtimeVersion, setRealtimeVersion] = useState<number>(0);
+  const [assembleiaPresentation, setAssembleiaPresentation] = useState<boolean>(false);
 
   // Modal de redefinição de senha via link PASSWORD_RECOVERY
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
@@ -803,7 +803,7 @@ export function App() {
     { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard },
     { id: 'assembleia', label: 'Assembleia', icon: Presentation },
     { id: 'contribuintes', label: 'Contribuintes', icon: Users },
-    { id: 'carnes', label: `Controle dos ${snapshot.carnes.length} Carnês`, icon: BookOpen },
+    { id: 'carnes', label: 'Controle dos Carnês', icon: BookOpen },
     { id: 'lancamentos', label: 'Lançamentos (Carnês)', icon: ClipboardList },
     { id: 'extras', label: 'Extra-Carnê', icon: Coins },
     ...(isSuperadmin
@@ -842,16 +842,27 @@ export function App() {
     }
   };
 
+  const isPresentationFullscreen =
+    activeTab === 'assembleia' && assembleiaPresentation;
+
   return (
     <div
-      className={`min-h-screen overflow-x-hidden bg-[#faf6f0] transition-all duration-200 ${
-        sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+      className={`min-h-screen overflow-x-hidden bg-[#faf6f0] transition-all duration-300 ${
+        isPresentationFullscreen
+          ? 'lg:pl-0'
+          : sidebarCollapsed
+            ? 'lg:pl-20'
+            : 'lg:pl-64'
       }`}
     >
-      {/* Sidebar Fixa Desktop (Recolher / Estender) */}
+      {/* Sidebar Fixa Desktop (Recolher / Estender e deslocamento em tela cheia da Assembleia) */}
       <aside
-        className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-all duration-200 ${
+        className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-all duration-300 ${
           sidebarCollapsed ? 'w-20' : 'w-64'
+        } ${
+          isPresentationFullscreen
+            ? '-translate-x-full pointer-events-none opacity-0'
+            : 'translate-x-0 opacity-100'
         }`}
       >
         <div className="flex min-h-0 flex-1 flex-col">
@@ -940,20 +951,6 @@ export function App() {
               );
             })}
           </nav>
-
-          {!isReadOnlyUser && (
-            <div className="p-2.5 pt-1">
-              <button
-                type="button"
-                title="Dar baixa em parcela"
-                onClick={() => handleOpenBaixa()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#f2cb16] px-2.5 py-2.5 text-sm font-bold text-[#2b1410] hover:bg-[#e5be10]"
-              >
-                <Plus className="h-4 w-4 shrink-0" />
-                {!sidebarCollapsed && <span>Dar baixa em parcela</span>}
-              </button>
-            </div>
-          )}
         </div>
 
         <div className="shrink-0 border-t border-white/15 bg-[#742010] p-3 text-xs text-amber-100">
@@ -1022,8 +1019,12 @@ export function App() {
         </div>
       </aside>
 
-      {/* Topbar Mobile e Tablet (Fixo no topo) */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white shadow-sm lg:hidden">
+      {/* Topbar Mobile e Tablet (Fixo no topo; oculta na projeção em tela cheia da Assembleia) */}
+      <header
+        className={`no-print sticky top-0 z-30 border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white shadow-sm ${
+          isPresentationFullscreen ? 'hidden' : 'lg:hidden'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -1057,16 +1058,6 @@ export function App() {
                   : 'bg-[#f2cb16]'
               }`}
             />
-            {!isReadOnlyUser && (
-              <button
-                type="button"
-                onClick={() => handleOpenBaixa()}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#f2cb16] px-2.5 py-1.5 text-xs font-bold text-[#2b1410] sm:px-3"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Baixa
-              </button>
-            )}
             <button
               type="button"
               onClick={() => void handleLogout()}
@@ -1098,14 +1089,18 @@ export function App() {
 
       {/* Área principal */}
       <main className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8">
-        <div className="mx-auto max-w-7xl space-y-4">
-          {toastMsg && (
+        <div
+          className={`mx-auto space-y-4 ${
+            isPresentationFullscreen ? 'max-w-[1440px]' : 'max-w-7xl'
+          }`}
+        >
+          {toastMsg && !isPresentationFullscreen && (
             <div className="no-print rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
               {toastMsg}
             </div>
           )}
 
-          {!isSupabaseActive && (
+          {!isSupabaseActive && !isPresentationFullscreen && (
             <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-[#fdf6dc] px-4 py-2 text-xs text-[#742010]">
               <span>
                 <strong>Modo Local ativo:</strong> dados salvos neste navegador. Preencha o{' '}
@@ -1123,7 +1118,7 @@ export function App() {
             </div>
           )}
 
-          {isReadOnlyUser && (
+          {isReadOnlyUser && !isPresentationFullscreen && (
             <div className="no-print rounded-lg border border-amber-300 bg-[#fdf6dc] px-4 py-2 text-xs text-[#742010]">
               Você está conectado como <strong>Leitor</strong>. Para editar carnês ou dar baixa,
               solicite perfil de Operador ao Superadministrador.
@@ -1168,6 +1163,7 @@ export function App() {
                   extras={snapshot.extras}
                   despesas={snapshot.despesas}
                   resumo={resumo}
+                  onPresentationChange={setAssembleiaPresentation}
                 />
               )}
 

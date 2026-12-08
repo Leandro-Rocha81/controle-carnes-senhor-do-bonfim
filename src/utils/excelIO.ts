@@ -208,7 +208,7 @@ export function exportWorkbook(
   const resumoRows: unknown[][] = [
     [`PAINEL DA TESOURARIA — ${snapshot.campanha.nome.toUpperCase()}`],
     [
-      'Visão consolidada dos 100 carnês + Ingressos Extra-Carnê, com conciliação Pix vs. Dinheiro.',
+      `Visão consolidada dos ${snapshot.campanha.qtdCarnes} carnês + Ingressos Extra-Carnê, com conciliação Pix vs. Dinheiro.`,
     ],
     [],
     ['META DO PROJETO (R$):', resumo.metaValor, '', 'FALTA P/ META:', resumo.faltaParaMeta],
@@ -218,7 +218,7 @@ export function exportWorkbook(
       'TOTAL EM CONTA (PIX)',
       'TOTAL EM CAIXA (DINHEIRO)',
       '% DA META ATINGIDA',
-      'CARNÊS ENTREGUES / 100',
+      `CARNÊS ENTREGUES / ${snapshot.campanha.qtdCarnes}`,
     ],
     [
       resumo.totalGeralArrecadado,
@@ -231,7 +231,7 @@ export function exportWorkbook(
     ['1. CONSOLIDAÇÃO GERAL'],
     ['Origem da Entrada', 'Pix (R$)', 'Dinheiro (R$)', 'Total Arrecadado', '% do Geral'],
     [
-      'Carnês (001 a 100)',
+      `Carnês (001 a ${String(snapshot.campanha.qtdCarnes).padStart(3, '0')})`,
       resumo.carnesPix,
       resumo.carnesDinheiro,
       resumo.carnesTotal,
@@ -250,7 +250,7 @@ export function exportWorkbook(
     ],
     ['TOTAL GERAL', resumo.totalPixGeral, resumo.totalDinheiroGeral, resumo.totalGeralArrecadado, '100.0%'],
     [],
-    ['2. STATUS DOS 100 CARNÊS'],
+    ['2. STATUS DOS CARNÊS'],
     ['Situação', 'Qtd. Carnês'],
     ['Quitado (12/12)', resumo.statusContagem.quitado],
     ['Faltando 1 Parcela (11/12)', resumo.statusContagem.faltando_1],
@@ -283,7 +283,7 @@ export function exportWorkbook(
 
   // Aba 2: 2_Controle_Carnes
   const controleRows: unknown[][] = [
-    [`CONTROLE INDIVIDUAL DOS 100 CARNÊS — ${snapshot.campanha.nome.toUpperCase()}`],
+    [`CONTROLE INDIVIDUAL DOS CARNÊS — ${snapshot.campanha.nome.toUpperCase()}`],
     ['Exportado diretamente pelo sistema da tesouraria.'],
     [],
     [

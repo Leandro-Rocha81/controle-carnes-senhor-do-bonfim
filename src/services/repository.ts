@@ -1494,6 +1494,75 @@ export async function updateManagedUser(
   return { user: updatedUser, snapshot: next };
 }
 
+export async function deleteManagedUser(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  input: { userId: string; email: string },
+  actorEmail: string,
+): Promise<{ message: string; snapshot: AppStateSnapshot }> {
+  const targetEmail = input.email.trim().toLowerCase();
+  if (!input.userId) {
+    throw new Error('Usuário inválido para exclusão.');
+  }
+  if (targetEmail && targetEmail === actorEmail.trim().toLowerCase()) {
+    throw new Error('Você não pode excluir a própria conta conectada.');
+  }
+  if (isEmailSuperadmin(targetEmail, current.campanha)) {
+    throw new Error('Não é permitido excluir o e-mail principal do Superadministrador.');
+  }
+
+  if (useSupabase && supabase) {
+    const { data, error } = await supabase.functions.invoke<{
+      ok?: boolean;
+      error?: string;
+    }>('admin-users', {
+      body: { action: 'delete_user', userId: input.userId },
+    });
+
+    if (error || data?.error || !data?.ok) {
+      throw new Error(
+        data?.error ||
+          error?.message ||
+          'Não foi possível excluir a conta no Supabase. Confira se a Edge Function admin-users está atualizada.',
+      );
+    }
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      entidade: 'usuario',
+      entidadeId: input.userId,
+      acao: 'EXCLUIR_USUARIO',
+      resumo: `Conta excluída pelo Superadmin: ${targetEmail || input.userId}`,
+      actorEmail,
+    });
+
+    return {
+      message: `Conta ${targetEmail || 'selecionada'} excluída permanentemente.`,
+      snapshot: current,
+    };
+  }
+
+  const nextUsers = (current.users ?? []).filter((u) => u.id !== input.userId);
+  if (nextUsers.length === (current.users ?? []).length) {
+    throw new Error('Usuário não encontrado no armazenamento local.');
+  }
+
+  const next: AppStateSnapshot = { ...current, users: nextUsers };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    entidade: 'usuario',
+    entidadeId: input.userId,
+    acao: 'EXCLUIR_USUARIO',
+    resumo: `Conta excluída (Modo Local): ${targetEmail || input.userId}`,
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return {
+    message: `Conta ${targetEmail || 'selecionada'} excluída do sistema.`,
+    snapshot: next,
+  };
+}
+
 export async function addExtraCarnesBatch(
   useSupabase: boolean,
   current: AppStateSnapshot,

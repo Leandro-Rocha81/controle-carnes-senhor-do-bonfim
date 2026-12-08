@@ -198,12 +198,12 @@ export function ControleCarnesView({
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div>
           <h1 className="text-xl font-bold text-[#9e321c]">
-            Controle dos {carnes.length || campanha.qtdCarnes} Carnês
+            Controle dos Carnês
           </h1>
           <p className="text-xs text-slate-500">
             {readOnly
-              ? 'Modo visualização: toque em um carnê para consultar ficha e histórico de parcelas'
-              : 'Toque em um contribuinte para editar cadastro ou clique em uma parcela em aberto para dar baixa'}
+              ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
+              : `Toque em um contribuinte para editar cadastro ou clique em uma parcela em aberto para dar baixa (${carnes.length} carnês no lote)`}
           </p>
         </div>
         {!readOnly && (

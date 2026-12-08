@@ -26,7 +26,8 @@ type AdminAction =
       nome?: string;
       role?: 'superadmin' | 'operador' | 'leitor';
       ativo?: boolean;
-    };
+    }
+  | { action: 'delete_user'; userId: string };
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -175,6 +176,43 @@ Deno.serve(async (req: Request) => {
 
       if (error) return jsonResponse({ error: error.message }, 400);
       return jsonResponse({ user: data });
+    }
+
+    if (body.action === 'delete_user') {
+      if (!body.userId) {
+        return jsonResponse({ error: 'ID do usuário é obrigatório.' }, 400);
+      }
+      if (body.userId === caller.id) {
+        return jsonResponse({ error: 'Você não pode excluir sua própria conta de acesso.' }, 400);
+      }
+
+      const { data: targetProfile } = await adminClient
+        .from('user_profiles')
+        .select('email')
+        .eq('id', body.userId)
+        .maybeSingle();
+
+      const targetEmail = ((targetProfile?.email as string | undefined) ?? '').trim().toLowerCase();
+      if (
+        targetEmail &&
+        ((dbSuperadminEmail !== '' && targetEmail === dbSuperadminEmail) ||
+          (envSuperadminEmail !== '' && targetEmail === envSuperadminEmail))
+      ) {
+        return jsonResponse({ error: 'Não é permitido excluir o e-mail principal do Superadministrador.' }, 400);
+      }
+
+      await adminClient.from('lancamentos_carnes').update({ criado_por: null }).eq('criado_por', body.userId);
+      await adminClient.from('ingressos_extra').update({ criado_por: null }).eq('criado_por', body.userId);
+      await adminClient.from('despesas_obra').update({ criado_por: null }).eq('criado_por', body.userId);
+      await adminClient.from('audit_logs').update({ actor_id: null }).eq('actor_id', body.userId);
+
+      const { error: delAuthErr } = await adminClient.auth.admin.deleteUser(body.userId);
+      if (delAuthErr) {
+        return jsonResponse({ error: delAuthErr.message }, 400);
+      }
+
+      await adminClient.from('user_profiles').delete().eq('id', body.userId);
+      return jsonResponse({ ok: true, deletedId: body.userId });
     }
 
     return jsonResponse({ error: 'Ação desconhecida.' }, 400);

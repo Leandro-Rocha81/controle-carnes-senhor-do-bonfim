@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -31,6 +31,7 @@ interface AssembleiaViewProps {
   extras: IngressoExtra[];
   despesas: DespesaObra[];
   resumo: ResumoGeralComputado;
+  onPresentationChange?: (active: boolean) => void;
 }
 
 type OrigemFilter = 'tudo' | 'carnes' | 'extra';
@@ -43,6 +44,7 @@ export function AssembleiaView({
   extras,
   despesas,
   resumo,
+  onPresentationChange,
 }: AssembleiaViewProps) {
   const [origemFilter, setOrigemFilter] = useState<OrigemFilter>('tudo');
   const [ateParcela, setAteParcela] = useState<number>(campanha.totalParcelas || 12);
@@ -59,17 +61,36 @@ export function AssembleiaView({
   const [simValorMensal, setSimValorMensal] = useState<number>(100);
   const [simMeses, setSimMeses] = useState<number>(campanha.totalParcelas || 12);
 
+  useEffect(() => {
+    const handleFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setPresentationMode(active);
+      onPresentationChange?.(active);
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      onPresentationChange?.(false);
+    };
+  }, [onPresentationChange]);
+
   const toggleFullscreen = async () => {
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
         setPresentationMode(true);
+        onPresentationChange?.(true);
       } else {
         await document.exitFullscreen();
         setPresentationMode(false);
+        onPresentationChange?.(false);
       }
     } catch {
-      setPresentationMode((v) => !v);
+      setPresentationMode((prev) => {
+        const next = !prev;
+        onPresentationChange?.(next);
+        return next;
+      });
     }
   };
 
