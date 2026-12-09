@@ -726,6 +726,97 @@ export function App() {
     );
   }
 
+  const handleSaveRecoveryModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecoveryError('');
+    if (recoveryPass.length < 6) {
+      setRecoveryError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (recoveryPass !== recoveryConfirm) {
+      setRecoveryError('A confirmação de senha não confere.');
+      return;
+    }
+    if (!supabase) return;
+    setRecoverySaving(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: recoveryPass });
+      if (error) {
+        setRecoveryError(error.message);
+        return;
+      }
+      setRecoveryModalOpen(false);
+      setRecoveryPass('');
+      setRecoveryConfirm('');
+      notify('Nova senha atualizada com sucesso.');
+    } finally {
+      setRecoverySaving(false);
+    }
+  };
+
+  const recoveryModalJsx = recoveryModalOpen ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+        <div className="bg-[#9e321c] px-5 py-4 text-white">
+          <div className="flex items-center gap-2 text-[#f2cb16]">
+            <KeyRound className="h-5 w-5" />
+            <span className="text-xs font-bold uppercase">Recuperação de Acesso</span>
+          </div>
+          <h2 className="font-display mt-1 text-lg font-bold">Definir Nova Senha</h2>
+        </div>
+        <form onSubmit={handleSaveRecoveryModal} className="space-y-3.5 p-5">
+          {recoveryError && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+              {recoveryError}
+            </div>
+          )}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+              Nova senha (mín. 6 caracteres)
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={recoveryPass}
+              onChange={(e) => setRecoveryPass(e.target.value)}
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+              Confirmar nova senha
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={recoveryConfirm}
+              onChange={(e) => setRecoveryConfirm(e.target.value)}
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setRecoveryModalOpen(false)}
+              className="rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#2b1410]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={recoverySaving}
+              className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+            >
+              {recoverySaving ? 'Salvando...' : 'Atualizar Senha'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  ) : null;
+
   if (currentProfile && !currentProfile.ativo && !isSuperadmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] p-4">
@@ -802,6 +893,7 @@ export function App() {
             </div>
           </div>
         </div>
+        {recoveryModalJsx}
       </div>
     );
   }
@@ -823,34 +915,6 @@ export function App() {
         ]
       : []),
   ];
-
-  const handleSaveRecoveryModal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setRecoveryError('');
-    if (recoveryPass.length < 6) {
-      setRecoveryError('A nova senha deve ter no mínimo 6 caracteres.');
-      return;
-    }
-    if (recoveryPass !== recoveryConfirm) {
-      setRecoveryError('A confirmação de senha não confere.');
-      return;
-    }
-    if (!supabase) return;
-    setRecoverySaving(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password: recoveryPass });
-      if (error) {
-        setRecoveryError(error.message);
-        return;
-      }
-      setRecoveryModalOpen(false);
-      setRecoveryPass('');
-      setRecoveryConfirm('');
-      notify('Nova senha atualizada com sucesso.');
-    } finally {
-      setRecoverySaving(false);
-    }
-  };
 
   const isPresentationFullscreen =
     activeTab === 'assembleia' && assembleiaPresentation;
@@ -1299,70 +1363,7 @@ export function App() {
         onSubmit={handleCreateLancamentos}
       />
 
-      {recoveryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
-            <div className="bg-[#9e321c] px-5 py-4 text-white">
-              <div className="flex items-center gap-2 text-[#f2cb16]">
-                <KeyRound className="h-5 w-5" />
-                <span className="text-xs font-bold uppercase">Recuperação de Acesso</span>
-              </div>
-              <h2 className="font-display mt-1 text-lg font-bold">
-                Definir Nova Senha
-              </h2>
-            </div>
-            <form onSubmit={handleSaveRecoveryModal} className="space-y-3.5 p-5">
-              {recoveryError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-                  {recoveryError}
-                </div>
-              )}
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Nova senha (mín. 6 caracteres)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={recoveryPass}
-                  onChange={(e) => setRecoveryPass(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Confirmar nova senha
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={recoveryConfirm}
-                  onChange={(e) => setRecoveryConfirm(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setRecoveryModalOpen(false)}
-                  className="rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#2b1410]"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={recoverySaving}
-                  className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
-                >
-                  {recoverySaving ? 'Salvando...' : 'Atualizar Senha'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {recoveryModalJsx}
     </div>
   );
 }
