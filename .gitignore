@@ -6,5 +6,6 @@ dist
 *.local
 *.tsbuildinfo
 *.xlsx
+!public/templates/*.xlsx
 .DS_Store
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -39,6 +39,52 @@ interface AuthScreenProps {
 }
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
+
+const EMAIL_COOLDOWN_SECONDS = 60;
+
+function translateAuthEmailError(message?: string, code?: string): string {
+  const combined = `${code ?? ''} ${message ?? ''}`.toLowerCase();
+
+  if (
+    combined.includes('already registered') ||
+    combined.includes('user_already_exists')
+  ) {
+    return 'Este e-mail já está cadastrado. Tente entrar ou use "Esqueci minha senha".';
+  }
+  if (
+    combined.includes('over_email_send_rate_limit') ||
+    combined.includes('rate limit') ||
+    combined.includes('too many requests') ||
+    combined.includes('429')
+  ) {
+    return 'Limite temporário de envio de e-mails atingido. O servidor gratuito do Supabase restringe a quantidade de e-mails por hora; aguarde alguns minutos antes de solicitar um novo código.';
+  }
+  if (combined.includes('security purposes')) {
+    return 'Por segurança, aguarde alguns segundos antes de solicitar um novo código por e-mail.';
+  }
+  if (
+    combined.includes('email_address_not_authorized') ||
+    combined.includes('not authorized')
+  ) {
+    return 'Este e-mail ainda não está autorizado no remetente padrão do Supabase. Peça ao Administrador para configurar um SMTP próprio ou autorizar o destinatário.';
+  }
+  if (
+    combined.includes('otp_expired') ||
+    combined.includes('token has expired') ||
+    combined.includes('invalid token')
+  ) {
+    return 'Código inválido ou expirado. Confira os 6 dígitos enviados ao seu e-mail ou solicite um novo código.';
+  }
+  if (combined.includes('same_password') || combined.includes('different from the old')) {
+    return 'A nova senha deve ser diferente da senha atual.';
+  }
+  if (combined.includes('weak_password') || combined.includes('at least 6')) {
+    return 'A senha precisa ter no mínimo 6 caracteres.';
+  }
+  return message
+    ? `Não foi possível enviar ou validar o código (${message}). Tente novamente em instantes.`
+    : 'Não foi possível concluir a solicitação por e-mail. Tente novamente em instantes.';
+}
 
 function GoogleIcon() {
   return (
@@ -106,6 +152,17 @@ export function AuthScreen({
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+  const [signupCooldown, setSignupCooldown] = useState(0);
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
+
+  useEffect(() => {
+    if (signupCooldown <= 0 && recoveryCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setSignupCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+      setRecoveryCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [signupCooldown, recoveryCooldown]);
 
   const activeError = error || externalError || '';
 
@@ -279,14 +336,11 @@ export function AuthScreen({
         },
       });
       if (signUpErr) {
-        const msg = signUpErr.message.toLowerCase();
-        if (msg.includes('already registered')) {
-          setError('Este e-mail já está cadastrado. Tente entrar ou use "Esqueci minha senha".');
-        } else if (msg.includes('rate limit')) {
-          setError('Limite temporário de envio de e-mails atingido. Aguarde alguns minutos e tente novamente.');
-        } else {
-          setError(signUpErr.message);
+        const lower = signUpErr.message.toLowerCase();
+        if (lower.includes('rate limit') || lower.includes('security purposes')) {
+          setSignupCooldown(EMAIL_COOLDOWN_SECONDS);
         }
+        setError(translateAuthEmailError(signUpErr.message, signUpErr.code));
         return;
       }
 
@@ -296,10 +350,11 @@ export function AuthScreen({
       }
 
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        setError('Este e-mail já possui cadastro ativo. Tente entrar ou usar "Esqueci minha senha".');
+        setError('Este e-mail já possui cadastro ativo. Tente entrar ou use "Esqueci minha senha".');
         return;
       }
 
+      setSignupCooldown(EMAIL_COOLDOWN_SECONDS);
       setSignupAwaitConfirm(true);
       setInfoMsg(
         `Enviamos um código de verificação para ${normalized}. Digite o código recebido abaixo para confirmar seu cadastro.`,
@@ -343,9 +398,7 @@ export function AuthScreen({
         type: 'signup',
       });
       if (otpErr) {
-        setError(
-          `Código inválido ou expirado (${otpErr.message}). Confira os 6 dígitos do e-mail ou peça um reenvio.`,
-        );
+        setError(translateAuthEmailError(otpErr.message, otpErr.code));
         return;
       }
       onSuccess();
@@ -355,6 +408,7 @@ export function AuthScreen({
   };
 
   const handleResendSignupCode = async () => {
+    if (signupCooldown > 0) return;
     resetMessages();
     const normalized = signupEmail.trim().toLowerCase();
     if (!normalized) return;
@@ -362,6 +416,7 @@ export function AuthScreen({
     if (!isSupabaseConfigured || !supabase) {
       const generated = String(Math.floor(100000 + Math.random() * 900000));
       setLocalSimCode(generated);
+      setSignupCooldown(EMAIL_COOLDOWN_SECONDS);
       setInfoMsg(`Modo Local: novo código gerado (${generated}).`);
       return;
     }
@@ -376,14 +431,14 @@ export function AuthScreen({
         },
       });
       if (resendErr) {
-        const msg = resendErr.message.toLowerCase();
-        if (msg.includes('rate limit') || msg.includes('security purposes')) {
-          setError('Aguarde alguns segundos antes de solicitar um novo código.');
-        } else {
-          setError(`Não foi possível reenviar o código: ${resendErr.message}`);
+        const lower = resendErr.message.toLowerCase();
+        if (lower.includes('rate limit') || lower.includes('security purposes')) {
+          setSignupCooldown(EMAIL_COOLDOWN_SECONDS);
         }
+        setError(translateAuthEmailError(resendErr.message, resendErr.code));
         return;
       }
+      setSignupCooldown(EMAIL_COOLDOWN_SECONDS);
       setInfoMsg(
         `Novo código de verificação enviado para ${normalized}. Confira também a pasta Spam / Lixo Eletrônico.`,
       );
@@ -393,6 +448,7 @@ export function AuthScreen({
   };
 
   const handleResendRecoveryCode = async () => {
+    if (recoveryCooldown > 0) return;
     resetMessages();
     const normalized = forgotEmail.trim().toLowerCase();
     if (!normalized) return;
@@ -400,6 +456,7 @@ export function AuthScreen({
     if (!isSupabaseConfigured || !supabase) {
       const generated = String(Math.floor(100000 + Math.random() * 900000));
       setLocalSimCode(generated);
+      setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
       setInfoMsg(`Modo Local: novo código gerado (${generated}).`);
       return;
     }
@@ -410,9 +467,14 @@ export function AuthScreen({
         redirectTo: window.location.origin,
       });
       if (recErr) {
-        setError(recErr.message);
+        const lower = recErr.message.toLowerCase();
+        if (lower.includes('rate limit') || lower.includes('security purposes')) {
+          setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
+        }
+        setError(translateAuthEmailError(recErr.message, recErr.code));
         return;
       }
+      setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
       setInfoMsg(
         `Novo código de recuperação enviado para ${normalized}. Confira a caixa de entrada e Spam.`,
       );
@@ -423,6 +485,7 @@ export function AuthScreen({
 
   const handleSendRecoveryCode = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (recoveryCooldown > 0) return;
     resetMessages();
     const normalized = forgotEmail.trim().toLowerCase();
     if (!normalized || !normalized.includes('@')) {
@@ -438,6 +501,7 @@ export function AuthScreen({
       }
       const generated = String(Math.floor(100000 + Math.random() * 900000));
       setLocalSimCode(generated);
+      setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
       setForgotStep('verify');
       setInfoMsg(
         `Modo Local: código de verificação gerado (${generated}) para testar a redefinição.`,
@@ -451,9 +515,14 @@ export function AuthScreen({
         redirectTo: window.location.origin,
       });
       if (recErr) {
-        setError(recErr.message);
+        const lower = recErr.message.toLowerCase();
+        if (lower.includes('rate limit') || lower.includes('security purposes')) {
+          setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
+        }
+        setError(translateAuthEmailError(recErr.message, recErr.code));
         return;
       }
+      setRecoveryCooldown(EMAIL_COOLDOWN_SECONDS);
       setForgotStep('verify');
       setInfoMsg(
         `Enviamos um código de recuperação para ${normalized}. Digite abaixo o código de 6 dígitos recebido no seu e-mail.`,
@@ -496,9 +565,7 @@ export function AuthScreen({
         type: 'recovery',
       });
       if (verifyErr) {
-        setError(
-          `Código inválido ou expirado (${verifyErr.message}). Confira o código enviado por e-mail ou peça um novo.`,
-        );
+        setError(translateAuthEmailError(verifyErr.message, verifyErr.code));
         return;
       }
 
@@ -506,7 +573,7 @@ export function AuthScreen({
         password: forgotNewPass,
       });
       if (updErr) {
-        setError(updErr.message);
+        setError(translateAuthEmailError(updErr.message, updErr.code));
         return;
       }
 
@@ -798,11 +865,15 @@ export function AuthScreen({
                   </p>
                   <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || signupCooldown > 0}
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <UserPlus className="h-4 w-4" />
-                    {loading ? 'Enviando código...' : 'Solicitar Cadastro e Enviar Código'}
+                    {loading
+                      ? 'Enviando código...'
+                      : signupCooldown > 0
+                        ? `Aguarde ${signupCooldown}s para solicitar código`
+                        : 'Solicitar Cadastro e Enviar Código'}
                   </button>
                 </form>
               ) : (
@@ -836,11 +907,13 @@ export function AuthScreen({
                   <div className="flex flex-col gap-1.5 pt-1">
                     <button
                       type="button"
-                      disabled={loading}
+                      disabled={loading || signupCooldown > 0}
                       onClick={() => void handleResendSignupCode()}
                       className="w-full text-center text-xs font-medium text-[#9e321c] hover:underline disabled:opacity-50"
                     >
-                      Não recebeu? Reenviar código por e-mail
+                      {signupCooldown > 0
+                        ? `Aguarde ${signupCooldown}s para reenviar código`
+                        : 'Não recebeu? Reenviar código por e-mail'}
                     </button>
                     <button
                       type="button"
@@ -893,11 +966,15 @@ export function AuthScreen({
                   </div>
                   <button
                     type="submit"
-                    disabled={loading}
+                    disabled={loading || recoveryCooldown > 0}
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <Mail className="h-4 w-4" />
-                    {loading ? 'Enviando...' : 'Enviar código para o meu e-mail'}
+                    {loading
+                      ? 'Enviando...'
+                      : recoveryCooldown > 0
+                        ? `Aguarde ${recoveryCooldown}s para solicitar`
+                        : 'Enviar código para o meu e-mail'}
                   </button>
                 </form>
               )}
@@ -957,11 +1034,13 @@ export function AuthScreen({
                   <div className="flex flex-col gap-1.5 pt-1">
                     <button
                       type="button"
-                      disabled={loading}
+                      disabled={loading || recoveryCooldown > 0}
                       onClick={() => void handleResendRecoveryCode()}
                       className="w-full text-center text-xs font-medium text-[#9e321c] hover:underline disabled:opacity-50"
                     >
-                      Não recebeu? Reenviar código
+                      {recoveryCooldown > 0
+                        ? `Aguarde ${recoveryCooldown}s para reenviar código`
+                        : 'Não recebeu? Reenviar código'}
                     </button>
                     <button
                       type="button"

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Database,
-  Edit3,
   FileText,
   HardDrive,
   Hash,
@@ -11,10 +10,8 @@ import {
   KeyRound,
   Layers,
   Mail,
-  Plus,
   RefreshCw,
   Save,
-  Search,
   Server,
   Settings,
   ShieldCheck,
@@ -29,23 +26,19 @@ import {
   AppStateSnapshot,
   AppUserProfile,
   Campanha,
-  Carne,
   DatabaseUsageStats,
-  FAIXAS_SUGERIDAS,
   UserRole,
 } from '../types/domain';
 import {
-  addExtraCarnesBatch,
   createManagedUser,
   deleteManagedUser,
   fetchDatabaseUsageStats,
   fetchManagedUsers,
   resetManagedUserPassword,
   updateCampanhaConfig,
-  updateCarne,
   updateManagedUser,
 } from '../services/repository';
-import { formatBytes, formatCarneNumber, todayISO } from '../utils/formatters';
+import { formatBytes } from '../utils/formatters';
 
 interface SuperadminViewProps {
   snapshot: AppStateSnapshot;
@@ -57,7 +50,7 @@ interface SuperadminViewProps {
   onNotify: (msg: string) => void;
 }
 
-type SuperTab = 'usuarios' | 'pessoas' | 'site' | 'banco';
+type SuperTab = 'usuarios' | 'site' | 'banco';
 
 export function SuperadminView({
   snapshot,
@@ -68,7 +61,7 @@ export function SuperadminView({
   onSnapshotChange,
   onNotify,
 }: SuperadminViewProps) {
-  const { campanha, carnes } = snapshot;
+  const { campanha } = snapshot;
   const [subTab, setSubTab] = useState<SuperTab>('usuarios');
 
   // --- Estado: Gestão de Usuários ---
@@ -93,26 +86,6 @@ export function SuperadminView({
   const [dbUsage, setDbUsage] = useState<DatabaseUsageStats | null>(null);
   const [dbUsageLoading, setDbUsageLoading] = useState(false);
   const [dbUsageError, setDbUsageError] = useState('');
-
-  // --- Estado: Adicionar / Editar Pessoas no Carnê ---
-  const carnesDisponiveis = useMemo(
-    () => carnes.filter((c) => !c.contribuinteNome.trim() && !c.statusManual.trim()),
-    [carnes],
-  );
-  const [selectedCarneId, setSelectedCarneId] = useState<string>('');
-  const [newPessoaNome, setNewPessoaNome] = useState('');
-  const [newPessoaTel, setNewPessoaTel] = useState('');
-  const [newPessoaValor, setNewPessoaValor] = useState<string>('50');
-  const [newPessoaEntrega, setNewPessoaEntrega] = useState(todayISO());
-  const [savingPessoa, setSavingPessoa] = useState(false);
-
-  const [buscaPessoa, setBuscaPessoa] = useState('');
-  const [editingCarneId, setEditingCarneId] = useState<string | null>(null);
-  const [editNome, setEditNome] = useState('');
-  const [editTel, setEditTel] = useState('');
-  const [editValor, setEditValor] = useState('');
-  const [editStatus, setEditStatus] = useState('');
-  const [expandQtd, setExpandQtd] = useState('10');
 
   // --- Estado: Opções Gerais do Site ---
   const [paroquiaNome, setParoquiaNome] = useState(campanha.paroquiaNome);
@@ -149,12 +122,6 @@ export function SuperadminView({
     setChavePix(campanha.chavePixOficial);
     setPainelPublico(campanha.painelPublicoAtivo);
   }, [campanha]);
-
-  useEffect(() => {
-    if (!selectedCarneId || !carnesDisponiveis.some((c) => c.id === selectedCarneId)) {
-      setSelectedCarneId(carnesDisponiveis[0]?.id ?? '');
-    }
-  }, [carnesDisponiveis, selectedCarneId]);
 
   const reloadUsers = async () => {
     setUsersLoading(true);
@@ -357,79 +324,6 @@ export function SuperadminView({
     }
   };
 
-  const handleAssignNewPerson = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCarneId || !newPessoaNome.trim()) return;
-    setSavingPessoa(true);
-    try {
-      const numericVal = Number(newPessoaValor.replace(',', '.'));
-      const next = await updateCarne(
-        useSupabase,
-        snapshot,
-        selectedCarneId,
-        {
-          contribuinteNome: newPessoaNome.trim(),
-          telefone: newPessoaTel.trim(),
-          valorSugerido: Number.isFinite(numericVal) && numericVal > 0 ? numericVal : null,
-          dataEntrega: newPessoaEntrega || todayISO(),
-          statusManual: '',
-        },
-        actorEmail,
-      );
-      onSnapshotChange(next);
-      setNewPessoaNome('');
-      setNewPessoaTel('');
-      onNotify('Novo contribuinte adicionado ao carnê.');
-    } finally {
-      setSavingPessoa(false);
-    }
-  };
-
-  const startEditCarneRow = (c: Carne) => {
-    setEditingCarneId(c.id);
-    setEditNome(c.contribuinteNome);
-    setEditTel(c.telefone);
-    setEditValor(c.valorSugerido !== null ? String(c.valorSugerido) : '');
-    setEditStatus(c.statusManual);
-  };
-
-  const saveEditCarneRow = async (c: Carne) => {
-    setSavingPessoa(true);
-    try {
-      const parsedVal = Number(editValor.replace(',', '.'));
-      const next = await updateCarne(
-        useSupabase,
-        snapshot,
-        c.id,
-        {
-          contribuinteNome: editNome.trim(),
-          telefone: editTel.trim(),
-          valorSugerido: editValor.trim() && Number.isFinite(parsedVal) ? parsedVal : null,
-          statusManual: editStatus,
-        },
-        actorEmail,
-      );
-      onSnapshotChange(next);
-      setEditingCarneId(null);
-      onNotify(`Carnê ${formatCarneNumber(c.numero)} atualizado.`);
-    } finally {
-      setSavingPessoa(false);
-    }
-  };
-
-  const handleExpandCarnes = async () => {
-    const qty = Number(expandQtd);
-    if (!Number.isFinite(qty) || qty <= 0) return;
-    setSavingPessoa(true);
-    try {
-      const next = await addExtraCarnesBatch(useSupabase, snapshot, qty, actorEmail);
-      onSnapshotChange(next);
-      onNotify(`Adicionados +${qty} novos carnês ao talão.`);
-    } finally {
-      setSavingPessoa(false);
-    }
-  };
-
   const handleSaveSiteConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSite(true);
@@ -454,18 +348,6 @@ export function SuperadminView({
       setSavingSite(false);
     }
   };
-
-  const carnesFiltrados = useMemo(() => {
-    const q = buscaPessoa.trim().toLowerCase();
-    return carnes.filter((c) => {
-      if (!q) return Boolean(c.contribuinteNome.trim());
-      return (
-        formatCarneNumber(c.numero).includes(q) ||
-        c.contribuinteNome.toLowerCase().includes(q) ||
-        c.telefone.toLowerCase().includes(q)
-      );
-    });
-  }, [carnes, buscaPessoa]);
 
   return (
     <div className="space-y-6">
@@ -516,19 +398,6 @@ export function SuperadminView({
           >
             <Users className="h-4 w-4" />
             Usuários e Senhas
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSubTab('pessoas')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-              subTab === 'pessoas'
-                ? 'bg-[#9e321c] text-white'
-                : 'border border-[#d6c5b3] bg-white text-[#2b1410] hover:bg-[#fdf6dc]'
-            }`}
-          >
-            <Edit3 className="h-4 w-4" />
-            Adicionar e Editar Pessoas no Carnê
           </button>
 
           <button
@@ -1028,418 +897,7 @@ export function SuperadminView({
         </div>
       )}
 
-      {/* SUB-ABA 2: ADICIONAR NOVAS PESSOAS NO CARNÊ & EDITAR NOMES */}
-      {subTab === 'pessoas' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Adicionar pessoa a um carnê + expandir talão */}
-          <div className="space-y-4 lg:col-span-5">
-            <form
-              onSubmit={handleAssignNewPerson}
-              className="space-y-3.5 rounded-xl border border-[#eadfd3] bg-white p-5"
-            >
-              <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
-                <Plus className="h-5 w-5 text-[#9e321c]" />
-                Adicionar Nova Pessoa no Carnê
-              </div>
-              <p className="text-xs text-[#6b4c43]">
-                {carnesDisponiveis.length} carnê(s) disponíveis no momento (de {carnes.length}).
-              </p>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Número do Carnê Disponível
-                </label>
-                <select
-                  value={selectedCarneId}
-                  onChange={(e) => setSelectedCarneId(e.target.value)}
-                  disabled={carnesDisponiveis.length === 0}
-                  className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                >
-                  {carnesDisponiveis.length === 0 ? (
-                    <option value="">Todos os carnês já estão ocupados</option>
-                  ) : (
-                    carnesDisponiveis.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Carnê Nº {formatCarneNumber(c.numero)} (Disponível)
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Nome completo da pessoa / família
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newPessoaNome}
-                  onChange={(e) => setNewPessoaNome(e.target.value)}
-                  placeholder="Ex: Maria das Graças Oliveira"
-                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                    WhatsApp / Telefone
-                  </label>
-                  <input
-                    type="text"
-                    value={newPessoaTel}
-                    onChange={(e) => setNewPessoaTel(e.target.value)}
-                    placeholder="(75) 99999-0000"
-                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                    Data de entrega
-                  </label>
-                  <input
-                    type="date"
-                    value={newPessoaEntrega}
-                    onChange={(e) => setNewPessoaEntrega(e.target.value)}
-                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Valor mensal escolhido (R$)
-                </label>
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {FAIXAS_SUGERIDAS.map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => setNewPessoaValor(String(v))}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
-                        newPessoaValor === String(v)
-                          ? 'bg-[#9e321c] text-white'
-                          : 'border border-[#d6c5b3] bg-[#faf6f0] text-[#742010]'
-                      }`}
-                    >
-                      R$ {v}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={newPessoaValor}
-                  onChange={(e) => setNewPessoaValor(e.target.value)}
-                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={savingPessoa || carnesDisponiveis.length === 0}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
-              >
-                <Plus className="h-4 w-4" />
-                {savingPessoa ? 'Salvando...' : 'Adicionar Pessoa ao Carnê'}
-              </button>
-            </form>
-
-            {/* Expandir número total de carnês */}
-            <div className="rounded-xl border border-[#eadfd3] bg-white p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-[#742010]">
-                Expandir Quantidade de Carnês do Talão
-              </h3>
-              <p className="text-xs text-[#6b4c43]">
-                Atualmente o sistema possui <strong>{carnes.length}</strong> carnês numerados. Caso
-                precise de mais integrantes além de {carnes.length}, gere novos números aqui:
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={expandQtd}
-                  onChange={(e) => setExpandQtd(e.target.value)}
-                  className="w-24 rounded-lg border border-[#d6c5b3] px-3 py-1.5 text-sm"
-                />
-                <button
-                  type="button"
-                  disabled={savingPessoa}
-                  onClick={handleExpandCarnes}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-3 py-1.5 text-xs font-semibold text-[#742010] hover:bg-amber-100"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Adicionar ao talão
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Lista para editar rapidamente o nome das pessoas do carnê */}
-          <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-7 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-[#742010]">
-                  Editar Nomes e Dados das Pessoas no Carnê
-                </h2>
-                <p className="text-xs text-[#6b4c43]">
-                  Mostrando carnês atribuídos (ou pesquise qualquer número 001..{carnes.length}).
-                </p>
-              </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#6b4c43]" />
-                <input
-                  type="text"
-                  value={buscaPessoa}
-                  onChange={(e) => setBuscaPessoa(e.target.value)}
-                  placeholder="Buscar nº ou nome..."
-                  className="w-full rounded-lg border border-[#d6c5b3] py-1.5 pr-3 pl-9 text-xs focus:border-[#9e321c] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Cartões Responsivos Pessoas no Carnê (<1024px) */}
-            <div className="max-h-[520px] space-y-2.5 overflow-y-auto lg:hidden">
-              {carnesFiltrados.length === 0 ? (
-                <div className="rounded-lg border border-[#eadfd3] bg-[#faf6f0]/50 px-4 py-8 text-center text-xs text-[#6b4c43]">
-                  Nenhuma pessoa encontrada para este filtro. Adicione uma nova pessoa ao lado ou
-                  digite o número do carnê na busca.
-                </div>
-              ) : (
-                carnesFiltrados.map((c) => {
-                  const isEditing = editingCarneId === c.id;
-                  return (
-                    <div
-                      key={`card-pessoa-${c.id}`}
-                      className="rounded-xl border border-[#eadfd3] bg-[#faf6f0]/40 p-3 text-xs space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-[#9e321c]">
-                          Carnê {formatCarneNumber(c.numero)}
-                        </span>
-                        {!isEditing && (
-                          <span className="tabular-nums font-semibold text-[#742010]">
-                            {c.valorSugerido !== null ? `R$ ${c.valorSugerido.toFixed(0)}` : '—'}
-                          </span>
-                        )}
-                      </div>
-
-                      {isEditing ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            value={editNome}
-                            onChange={(e) => setEditNome(e.target.value)}
-                            className="w-full rounded border border-[#9e321c] bg-white px-2.5 py-1.5 text-xs"
-                            placeholder="Nome completo"
-                          />
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                            <input
-                              type="text"
-                              value={editTel}
-                              onChange={(e) => setEditTel(e.target.value)}
-                              placeholder="Telefone"
-                              className="w-full rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs"
-                            />
-                            <input
-                              type="number"
-                              value={editValor}
-                              onChange={(e) => setEditValor(e.target.value)}
-                              placeholder="Mensal (R$)"
-                              className="w-full rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs"
-                            />
-                            <select
-                              value={editStatus}
-                              onChange={(e) => setEditStatus(e.target.value)}
-                              className="w-full rounded border border-[#d6c5b3] bg-white px-2 py-1.5 text-xs"
-                            >
-                              <option value="">Ativo (padrão)</option>
-                              <option value="Devolvido">Devolvido</option>
-                              <option value="Desistência">Desistência</option>
-                              <option value="Cancelado">Cancelado</option>
-                            </select>
-                          </div>
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditingCarneId(null)}
-                              className="rounded border border-[#d6c5b3] bg-white px-3 py-1 text-xs"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              type="button"
-                              disabled={savingPessoa}
-                              onClick={() => saveEditCarneRow(c)}
-                              className="inline-flex items-center gap-1 rounded bg-[#9e321c] px-3 py-1 text-xs font-semibold text-white hover:bg-[#742010]"
-                            >
-                              <Save className="h-3 w-3" />
-                              Salvar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold text-[#2b1410]">
-                              {c.contribuinteNome || '(Disponível)'}
-                            </div>
-                            <div className="text-[11px] text-[#6b4c43]">{c.telefone || 'Sem telefone'}</div>
-                            {c.statusManual && (
-                              <span className="text-[10px] font-semibold text-amber-800">
-                                Status: {c.statusManual}
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => startEditCarneRow(c)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
-                          >
-                            <Edit3 className="h-3 w-3" />
-                            Editar
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="hidden max-h-[520px] overflow-y-auto overflow-x-auto rounded-lg border border-[#eadfd3] lg:block">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="sticky top-0 bg-[#faf6f0] border-b border-[#eadfd3] text-[#6b4c43]">
-                  <tr>
-                    <th className="px-3 py-2 font-semibold">Carnê</th>
-                    <th className="px-3 py-2 font-semibold">Nome da Pessoa</th>
-                    <th className="px-3 py-2 font-semibold">Telefone</th>
-                    <th className="px-3 py-2 font-semibold">Valor</th>
-                    <th className="px-3 py-2 text-right font-semibold">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f1e7dc]">
-                  {carnesFiltrados.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-[#6b4c43]">
-                        Nenhuma pessoa encontrada para este filtro. Adicione uma nova pessoa ao
-                        lado ou digite o número do carnê na busca.
-                      </td>
-                    </tr>
-                  ) : (
-                    carnesFiltrados.map((c) => {
-                      const isEditing = editingCarneId === c.id;
-                      return (
-                        <tr key={c.id} className="hover:bg-[#faf6f0]/70">
-                          <td className="px-3 py-2 font-mono font-bold text-[#9e321c]">
-                            {formatCarneNumber(c.numero)}
-                          </td>
-                          <td className="px-3 py-2">
-                            {isEditing ? (
-                              <div className="space-y-1">
-                                <input
-                                  type="text"
-                                  value={editNome}
-                                  onChange={(e) => setEditNome(e.target.value)}
-                                  className="w-full rounded border border-[#9e321c] px-2 py-1 text-xs"
-                                  placeholder="Nome completo"
-                                />
-                                <select
-                                  value={editStatus}
-                                  onChange={(e) => setEditStatus(e.target.value)}
-                                  className="w-full rounded border border-[#d6c5b3] bg-white px-2 py-1 text-[11px]"
-                                >
-                                  <option value="">Ativo (padrão)</option>
-                                  <option value="Devolvido">Devolvido</option>
-                                  <option value="Desistência">Desistência</option>
-                                  <option value="Cancelado">Cancelado</option>
-                                </select>
-                              </div>
-                            ) : (
-                              <div>
-                                <div className="font-medium text-[#2b1410]">
-                                  {c.contribuinteNome || '(Disponível)'}
-                                </div>
-                                {c.statusManual && (
-                                  <span className="text-[10px] font-semibold text-amber-800">
-                                    Status: {c.statusManual}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            {isEditing ? (
-                              <input
-                                type="text"
-                                value={editTel}
-                                onChange={(e) => setEditTel(e.target.value)}
-                                className="w-32 rounded border border-[#d6c5b3] px-2 py-1 text-xs"
-                              />
-                            ) : (
-                              c.telefone || '—'
-                            )}
-                          </td>
-                          <td className="px-3 py-2 tabular-nums">
-                            {isEditing ? (
-                              <input
-                                type="number"
-                                value={editValor}
-                                onChange={(e) => setEditValor(e.target.value)}
-                                className="w-20 rounded border border-[#d6c5b3] px-2 py-1 text-xs"
-                              />
-                            ) : c.valorSugerido !== null ? (
-                              `R$ ${c.valorSugerido.toFixed(0)}`
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            {isEditing ? (
-                              <div className="inline-flex gap-1">
-                                <button
-                                  type="button"
-                                  disabled={savingPessoa}
-                                  onClick={() => saveEditCarneRow(c)}
-                                  className="inline-flex items-center gap-1 rounded bg-[#9e321c] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#742010]"
-                                >
-                                  <Save className="h-3 w-3" />
-                                  Salvar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingCarneId(null)}
-                                  className="rounded border border-[#d6c5b3] px-2 py-1 text-[11px]"
-                                >
-                                  Cancelar
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => startEditCarneRow(c)}
-                                className="inline-flex items-center gap-1 rounded border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#742010] hover:bg-[#fdf6dc]"
-                              >
-                                <Edit3 className="h-3 w-3" />
-                                Editar nome
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SUB-ABA 3: TODAS AS OPÇÕES DO SITE */}
+      {/* SUB-ABA 2: TODAS AS OPÇÕES DO SITE */}
       {subTab === 'site' && (
         <form
           onSubmit={handleSaveSiteConfig}

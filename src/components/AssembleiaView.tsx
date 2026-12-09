@@ -3,7 +3,6 @@ import {
   Award,
   BarChart3,
   BookOpen,
-  Calculator,
   CheckCircle2,
   Coins,
   Maximize2,
@@ -53,13 +52,8 @@ export function AssembleiaView({
   const [hoveredSlice, setHoveredSlice] = useState<number | null>(null);
   const [presentationMode, setPresentationMode] = useState(false);
 
-  // Simulador interativo "E se vendermos os carnês restantes?"
+  // Saldo disponível do lote para leitura executiva
   const disponiveisCount = resumo.statusContagem.disponivel;
-  const [simQtdNovos, setSimQtdNovos] = useState<number>(() =>
-    Math.min(20, Math.max(0, disponiveisCount)),
-  );
-  const [simValorMensal, setSimValorMensal] = useState<number>(100);
-  const [simMeses, setSimMeses] = useState<number>(campanha.totalParcelas || 12);
 
   useEffect(() => {
     const handleFsChange = () => {
@@ -249,16 +243,6 @@ export function AssembleiaView({
     const reversed = [...serieParcelas].reverse();
     return reversed.find((s) => s.valor > 0) ?? serieParcelas[0] ?? null;
   }, [selectedParcela, serieParcelas]);
-
-  // Simulador para Assembleia
-  const clampedSimNovos = Math.min(simQtdNovos, Math.max(0, disponiveisCount));
-  const valorNovosCarnes = clampedSimNovos * simValorMensal * simMeses;
-  const totalProjetadoAssembleia =
-    resumo.totalGeralArrecadado +
-    potencialAtivos.faltaReceberDosAtivos +
-    valorNovosCarnes;
-  const pctProjetadoMeta =
-    campanha.metaValor > 0 ? totalProjetadoAssembleia / campanha.metaValor : 0;
 
   // Segmentos da barra da meta
   const metaDenominator = Math.max(1, campanha.metaValor);
@@ -827,7 +811,7 @@ export function AssembleiaView({
         </div>
       </section>
 
-      {/* Segunda Linha: Faixas de Carnês + Situação do Talão + Simulador "E se...?" */}
+      {/* Segunda Linha: Faixas de Carnês + Situação do Talão + Síntese Rápida */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Faixas de contribuição + Saúde do talão */}
         <div className="space-y-5 rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-6">
@@ -893,135 +877,63 @@ export function AssembleiaView({
           </div>
         </div>
 
-        {/* Simulador Dinâmico para Decisão em Assembleia + Roteiro Executivo */}
-        <div className="space-y-5 lg:col-span-6">
-          <div className="rounded-xl border border-[#eadfd3] bg-white p-5 space-y-4">
-            <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
-              <Calculator className="h-5 w-5 text-[#9e321c]" />
-              Simulador ao Vivo para a Assembleia (“E se vendermos mais?”)
-            </div>
-            <p className="text-xs text-[#6b4c43]">
-              Simule o impacto se a assembleia mobilizar novos contribuintes para os{' '}
-              <strong>{disponiveisCount} carnês disponíveis</strong>:
-            </p>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Novos carnês ({clampedSimNovos})
-                </label>
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, disponiveisCount)}
-                  value={clampedSimNovos}
-                  disabled={disponiveisCount === 0}
-                  onChange={(e) => setSimQtdNovos(Number(e.target.value))}
-                  className="w-full accent-[#9e321c]"
-                />
+        {/* Síntese Rápida para Leitura Executiva na Assembleia */}
+        <div className="lg:col-span-6">
+          <div className="flex h-full flex-col justify-between rounded-xl border border-[#eadfd3] bg-white p-5 space-y-4">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-base font-semibold text-[#742010]">
+                <Sparkles className="h-5 w-5 text-[#d6942a]" />
+                Síntese Rápida para Leitura na Assembleia
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Valor mensal
-                </label>
-                <select
-                  value={simValorMensal}
-                  onChange={(e) => setSimValorMensal(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2b1410]"
-                >
-                  <option value={30}>R$ 30 / mês</option>
-                  <option value={50}>R$ 50 / mês</option>
-                  <option value={100}>R$ 100 / mês</option>
-                  <option value={150}>R$ 150 / mês</option>
-                  <option value={200}>R$ 200 / mês</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                  Por {simMeses} meses
-                </label>
-                <input
-                  type="range"
-                  min={1}
-                  max={campanha.totalParcelas || 12}
-                  value={simMeses}
-                  onChange={(e) => setSimMeses(Number(e.target.value))}
-                  className="w-full accent-[#9e321c]"
-                />
-              </div>
+              <ul className="space-y-3 text-xs leading-relaxed text-[#2b1410] sm:text-sm">
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
+                  <span>
+                    Dos <strong>{campanha.qtdCarnes} carnês</strong> disponíveis,{' '}
+                    <strong>{resumo.carnesEntregues} já foram adquiridos</strong> pelos paroquianos (
+                    {formatPercent(pctCarnesVendidos)}), restando{' '}
+                    <strong>{disponiveisCount} carnês</strong> para entrega hoje.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
+                  <span>
+                    Já arrecadamos{' '}
+                    <strong>{formatCurrency(resumo.totalGeralArrecadado)}</strong> no total (sendo{' '}
+                    <strong>{formatCurrency(resumo.carnesTotal)}</strong> via carnês e{' '}
+                    <strong>{formatCurrency(resumo.extraTotal)}</strong> via caixinha, QR Code e
+                    doações avulsas).
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
+                  <span>
+                    Considerando nossa meta de{' '}
+                    <strong>{formatCurrency(campanha.metaValor)}</strong>,{' '}
+                    {resumo.faltaParaMeta <= 0 ? (
+                      <strong>a meta já foi alcançada!</strong>
+                    ) : (
+                      <>
+                        faltam <strong>{formatCurrency(resumo.faltaParaMeta)}</strong> (
+                        {formatPercent(resumo.percentualMeta)} concluído). Os carnês ativos já
+                        contratam mais{' '}
+                        <strong>{formatCurrency(potencialAtivos.faltaReceberDosAtivos)}</strong> até
+                        a 12ª parcela.
+                      </>
+                    )}
+                  </span>
+                </li>
+              </ul>
             </div>
 
-            <div className="rounded-xl border border-[#d6942a]/60 bg-[#fdf6dc] p-4 space-y-2 text-xs text-[#742010]">
-              <div className="flex items-center justify-between">
-                <span>Já arrecadado hoje (Carnês + Extra):</span>
-                <strong className="tabular-nums">{formatCurrency(resumo.totalGeralArrecadado)}</strong>
+            {despesas.length > 0 && (
+              <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3.5 text-xs text-[#6b4c43]">
+                Despesas já executadas na obra:{' '}
+                <strong className="text-[#742010]">{formatCurrency(resumo.totalDespesas)}</strong> · Saldo
+                líquido disponível em caixa:{' '}
+                <strong className="text-emerald-800">{formatCurrency(resumo.saldoLiquido)}</strong>.
               </div>
-              <div className="flex items-center justify-between">
-                <span>+ Falta receber dos carnês já vendidos:</span>
-                <strong className="tabular-nums">
-                  {formatCurrency(potencialAtivos.faltaReceberDosAtivos)}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>+ Simulação ({clampedSimNovos} carnês x R$ {simValorMensal} x {simMeses}m):</span>
-                <strong className="tabular-nums text-[#9e321c]">
-                  {formatCurrency(valorNovosCarnes)}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between border-t border-[#d6942a]/40 pt-2 text-sm font-bold">
-                <span>Potencial Total Projetado:</span>
-                <span className="tabular-nums text-[#9e321c]">
-                  {formatCurrency(totalProjetadoAssembleia)} ({formatPercent(pctProjetadoMeta)} da meta)
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Roteiro para leitura em voz alta na assembleia */}
-          <div className="rounded-xl border border-[#eadfd3] bg-white p-5 space-y-3">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#742010]">
-              <Sparkles className="h-4 w-4 text-[#d6942a]" />
-              Síntese Rápida para Leitura na Assembleia
-            </div>
-            <ul className="space-y-2 text-xs leading-relaxed text-[#2b1410]">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
-                <span>
-                  Dos <strong>{campanha.qtdCarnes} carnês</strong> disponíveis,{' '}
-                  <strong>{resumo.carnesEntregues} já foram adquiridos</strong> pelos paroquianos (
-                  {formatPercent(pctCarnesVendidos)}), restando{' '}
-                  <strong>{disponiveisCount} carnês</strong> para entrega hoje.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
-                <span>
-                  Já arrecadamos{' '}
-                  <strong>{formatCurrency(resumo.totalGeralArrecadado)}</strong> no total (sendo{' '}
-                  <strong>{formatCurrency(resumo.carnesTotal)}</strong> via carnês e{' '}
-                  <strong>{formatCurrency(resumo.extraTotal)}</strong> via caixinha, QR Code e
-                  doações avulsas).
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
-                <span>
-                  Considerando nossa meta de{' '}
-                  <strong>{formatCurrency(campanha.metaValor)}</strong>,{' '}
-                  {resumo.faltaParaMeta <= 0 ? (
-                    <strong>a meta já foi alcançada!</strong>
-                  ) : (
-                    <>
-                      faltam <strong>{formatCurrency(resumo.faltaParaMeta)}</strong> (
-                      {formatPercent(resumo.percentualMeta)} concluído). Os carnês ativos já
-                      contratam mais{' '}
-                      <strong>{formatCurrency(potencialAtivos.faltaReceberDosAtivos)}</strong> até
-                      a 12ª parcela.
-                    </>
-                  )}
-                </span>
-              </li>
-            </ul>
+            )}
           </div>
         </div>
       </section>

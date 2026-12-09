@@ -1,41 +1,37 @@
 import React, { useState } from 'react';
 import {
-  Check,
+  AlertTriangle,
   Database,
   Download,
   FileSpreadsheet,
   History,
-  Plus,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import {
   AppStateSnapshot,
-  CATEGORIAS_DESPESA,
-  Campanha,
   CarneComputado,
-  CategoriaDespesa,
-  FORMAS_PAGAMENTO_DESPESA,
-  FormaPagamentoDespesa,
   ResumoGeralComputado,
 } from '../types/domain';
-import { CreateDespesaInput, ImportedExcelPayload } from '../services/repository';
-import { exportWorkbook, parseWorkbookImport } from '../utils/excelIO';
-import { formatCurrency, formatDateBR, todayISO } from '../utils/formatters';
+import { ImportedExcelPayload } from '../services/repository';
+import {
+  ExcelLayoutError,
+  exportWorkbook,
+  parseWorkbookImport,
+} from '../utils/excelIO';
+import { formatCurrency } from '../utils/formatters';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface AdministracaoViewProps {
   snapshot: AppStateSnapshot;
   carnesComputados: CarneComputado[];
   resumo: ResumoGeralComputado;
   isSupabaseMode: boolean;
-  onUpdateConfig: (patch: Partial<Campanha>) => Promise<void>;
-  onCreateDespesa: (input: CreateDespesaInput) => Promise<void>;
-  onDeleteDespesa: (id: string) => Promise<void>;
   onImportExcel: (payload: ImportedExcelPayload, mode: 'merge' | 'replace') => Promise<void>;
   onLoadDemo: () => void;
   onResetLocal: () => void;
+  onNotify?: (msg: string, tone?: 'success' | 'warning' | 'error') => void;
 }
 
 export function AdministracaoView({
@@ -43,102 +39,47 @@ export function AdministracaoView({
   carnesComputados,
   resumo,
   isSupabaseMode,
-  onUpdateConfig,
-  onCreateDespesa,
-  onDeleteDespesa,
   onImportExcel,
   onLoadDemo,
   onResetLocal,
+  onNotify,
 }: AdministracaoViewProps) {
-  const { campanha, despesas, auditLogs } = snapshot;
-
-  // Config form
-  const [nomeCamp, setNomeCamp] = useState(campanha.nome);
-  const [paroquia, setParoquia] = useState(campanha.paroquiaNome);
-  const [metaVal, setMetaVal] = useState(String(campanha.metaValor));
-  const [diasAtraso, setDiasAtraso] = useState(String(campanha.diasAlertaAtraso));
-  const [chavePix, setChavePix] = useState(campanha.chavePixOficial);
-  const [painelPublico, setPainelPublico] = useState(campanha.painelPublicoAtivo);
-  const [savingConfig, setSavingConfig] = useState(false);
-  const [configSaved, setConfigSaved] = useState(false);
-
-  // Despesa form
-  const [dataDesp, setDataDesp] = useState(todayISO());
-  const [categoriaDesp, setCategoriaDesp] = useState<CategoriaDespesa>('Energia Solar');
-  const [descDesp, setDescDesp] = useState('');
-  const [fornecedorDesp, setFornecedorDesp] = useState('');
-  const [valorDesp, setValorDesp] = useState('');
-  const [formaDesp, setFormaDesp] = useState<FormaPagamentoDespesa>('Pix');
-  const [obsDesp, setObsDesp] = useState('');
-  const [savingDesp, setSavingDesp] = useState(false);
+  const { auditLogs } = snapshot;
 
   // Import XLSX preview
   const [importPreview, setImportPreview] = useState<ImportedExcelPayload | null>(null);
   const [importFileName, setImportFileName] = useState('');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [importMsg, setImportMsg] = useState('');
   const [importErr, setImportErr] = useState('');
-
-  const handleSaveConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingConfig(true);
-    setConfigSaved(false);
-    try {
-      await onUpdateConfig({
-        nome: nomeCamp.trim() || campanha.nome,
-        paroquiaNome: paroquia.trim() || campanha.paroquiaNome,
-        metaValor: Number(metaVal) > 0 ? Number(metaVal) : campanha.metaValor,
-        diasAlertaAtraso:
-          Number(diasAtraso) > 0 ? Number(diasAtraso) : campanha.diasAlertaAtraso,
-        chavePixOficial: chavePix.trim(),
-        painelPublicoAtivo: painelPublico,
-      });
-      setConfigSaved(true);
-    } finally {
-      setSavingConfig(false);
-    }
-  };
-
-  const handleAddDespesa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = Number(valorDesp.replace(',', '.'));
-    if (!Number.isFinite(val) || val <= 0 || !descDesp.trim()) return;
-    setSavingDesp(true);
-    try {
-      await onCreateDespesa({
-        dataDespesa: dataDesp,
-        categoria: categoriaDesp,
-        descricao: descDesp,
-        fornecedor: fornecedorDesp,
-        valor: val,
-        formaPagamento: formaDesp,
-        observacoes: obsDesp,
-      });
-      setDescDesp('');
-      setFornecedorDesp('');
-      setValorDesp('');
-      setObsDesp('');
-    } finally {
-      setSavingDesp(false);
-    }
-  };
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     setImportErr('');
     setImportMsg('');
     if (!file) return;
     try {
       const buf = await file.arrayBuffer();
-      const parsed = parseWorkbookImport(buf);
+      const parsed = parseWorkbookImport(buf, file.name);
       setImportPreview(parsed);
       setImportFileName(file.name);
-    } catch (err) {
-      setImportErr(
-        err instanceof Error ? err.message : 'Não foi possível ler a planilha .xlsx.',
+      onNotify?.(
+        `Planilha "${file.name}" validada no layout oficial. Revise o resumo abaixo antes de confirmar.`,
+        'success',
       );
+    } catch (err) {
+      const msg =
+        err instanceof ExcelLayoutError || err instanceof Error
+          ? err.message
+          : 'Não foi possível ler a planilha .xlsx.';
+      setImportErr(msg);
       setImportPreview(null);
+      setImportFileName('');
+      onNotify?.(msg, 'error');
     }
   };
 
@@ -148,15 +89,33 @@ export function AdministracaoView({
     setImportErr('');
     try {
       await onImportExcel(importPreview, importMode);
-      setImportMsg(
-        `Importação concluída: ${importPreview.carnesUpdates.length} carnês, ${importPreview.lancamentos.length} lançamentos e ${importPreview.extras.length} ingressos extra-carnê.`,
-      );
+      const summary = `Importação concluída: ${importPreview.carnesUpdates.length} carnês, ${importPreview.lancamentos.length} lançamentos e ${importPreview.extras.length} ingressos extra-carnê.`;
+      setImportMsg(summary);
+      onNotify?.(summary, 'success');
       setImportPreview(null);
       setImportFileName('');
     } catch (err) {
-      setImportErr(err instanceof Error ? err.message : 'Falha na importação.');
+      const msg = err instanceof Error ? err.message : 'Falha na importação.';
+      setImportErr(msg);
+      onNotify?.(msg, 'error');
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleExportOfficial = async () => {
+    setExporting(true);
+    try {
+      await exportWorkbook(snapshot, carnesComputados, resumo);
+      onNotify?.('Planilha oficial (.xlsx) gerada e baixada com sucesso!', 'success');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Falha ao gerar a planilha Excel oficial.';
+      onNotify?.(msg, 'error');
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -164,10 +123,10 @@ export function AdministracaoView({
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold text-[#9e321c]">
-          Planilha, Despesas & Supabase
+          Planilha Excel Oficial & Supabase
         </h1>
         <p className="text-xs text-slate-500">
-          Importação/exportação do Excel oficial, registro de gastos da obra, configurações e banco de dados
+          Importação e exportação fiéis ao modelo oficial v4, status da conexão em nuvem e histórico de auditoria
         </p>
       </div>
 
@@ -179,29 +138,37 @@ export function AdministracaoView({
             Importar planilha Excel (.xlsx)
           </div>
           <p className="mt-1 text-xs text-slate-500">
-            Compatível com as 4 abas da planilha padrão (`1_Resumo_Geral`, `2_Controle_Carnes`,
-            `3_Lancamentos_Carnes` e `4_Extra_Carne`).
+            Aceita exclusivamente o layout oficial v4 (4 abas:{' '}
+            <code>1_Resumo_Geral</code>, <code>2_Controle_Carnes</code>,{' '}
+            <code>3_Lancamentos_Carnes</code> e <code>4_Extra_Carne</code>). Planilhas com estrutura diferente serão recusadas automaticamente.
           </p>
 
           <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center hover:border-[#9e321c]">
             <Upload className="h-6 w-6 text-slate-500" />
             <span className="mt-2 text-sm font-medium text-slate-700">
-              {importFileName || 'Clique para selecionar um arquivo .xlsx'}
+              {importFileName || 'Clique para selecionar um arquivo .xlsx oficial'}
             </span>
             <span className="mt-1 text-xs text-slate-400">
-              Você poderá revisar as quantidades antes de gravar
+              O sistema valida abas e colunas antes de permitir a importação
             </span>
             <input
               type="file"
-              accept=".xlsx,.xls"
+              accept=".xlsx"
               className="hidden"
               onChange={handleFilePick}
             />
           </label>
 
           {importErr && (
-            <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {importErr}
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 text-xs text-rose-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+              <div>
+                <div className="font-bold">Arquivo fora do layout oficial</div>
+                <div className="mt-0.5 leading-relaxed">{importErr}</div>
+              </div>
             </div>
           )}
           {importMsg && (
@@ -288,15 +255,16 @@ export function AdministracaoView({
               Exportar backup e prestação de contas
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              Gera uma planilha `.xlsx` atualizada com todas as 4 abas originais + aba de despesas da obra.
+              Gera uma planilha <code>.xlsx</code> seguindo fielmente o layout, cores, fórmulas dinâmicas, listas suspensas e gráficos do modelo oficial v4.
             </p>
             <button
               type="button"
-              onClick={() => exportWorkbook(snapshot, carnesComputados, resumo)}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19]"
+              disabled={exporting}
+              onClick={() => void handleExportOfficial()}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19] disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
-              Baixar planilha Excel (.xlsx)
+              {exporting ? 'Gerando planilha v4...' : 'Baixar planilha Excel (.xlsx)'}
             </button>
           </div>
 
@@ -341,15 +309,7 @@ export function AdministracaoView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Zerar os dados locais e voltar aos 100 carnês vazios?',
-                        )
-                      ) {
-                        onResetLocal();
-                      }
-                    }}
+                    onClick={() => setConfirmResetOpen(true)}
                     className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-medium text-rose-800 hover:bg-rose-100"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
@@ -362,235 +322,7 @@ export function AdministracaoView({
         </div>
       </section>
 
-      {/* Bloco 2: Despesas da Obra & Configurações */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-[#9e321c]">
-                Despesas da obra (Energia Solar & Ar-Condicionado)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Total gasto: <strong className="tabular-nums">{formatCurrency(resumo.totalDespesas)}</strong> · Saldo líquido:{' '}
-                <strong className="tabular-nums text-emerald-800">
-                  {formatCurrency(resumo.saldoLiquido)}
-                </strong>
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleAddDespesa} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <input
-              type="date"
-              required
-              value={dataDesp}
-              onChange={(e) => setDataDesp(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <select
-              value={categoriaDesp}
-              onChange={(e) => setCategoriaDesp(e.target.value as CategoriaDespesa)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-            >
-              {CATEGORIAS_DESPESA.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            <select
-              value={formaDesp}
-              onChange={(e) => setFormaDesp(e.target.value as FormaPagamentoDespesa)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-            >
-              {FORMAS_PAGAMENTO_DESPESA.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              required
-              placeholder="Descrição da despesa (ex: 10 placas solares)"
-              value={descDesp}
-              onChange={(e) => setDescDesp(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
-            />
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              placeholder="Valor (R$)"
-              value={valorDesp}
-              onChange={(e) => setValorDesp(e.target.value)}
-              className="tabular-nums rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              type="text"
-              placeholder="Fornecedor / NF (opcional)"
-              value={fornecedorDesp}
-              onChange={(e) => setFornecedorDesp(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2"
-            />
-            <button
-              type="submit"
-              disabled={savingDesp}
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-3 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Lançar despesa
-            </button>
-          </form>
-
-          <div className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
-            {despesas.length === 0 ? (
-              <p className="p-4 text-center text-xs text-slate-500">
-                Nenhuma despesa registrada ainda.
-              </p>
-            ) : (
-              despesas.map((d) => (
-                <div
-                  key={d.id}
-                  className="flex flex-col justify-between gap-2 px-3 py-2.5 text-xs sm:flex-row sm:items-center sm:gap-3"
-                >
-                  <div>
-                    <div className="font-semibold text-slate-800">
-                      {d.descricao}{' '}
-                      <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-normal text-slate-600">
-                        {d.categoria}
-                      </span>
-                    </div>
-                    <div className="text-slate-500">
-                      {formatDateBR(d.dataDespesa)} · {d.formaPagamento}
-                      {d.fornecedor ? ` · ${d.fornecedor}` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="tabular-nums font-bold text-rose-700">
-                      -{formatCurrency(d.valor)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void onDeleteDespesa(d.id)}
-                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                      title="Excluir despesa"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Configurações da Campanha */}
-        <form
-          onSubmit={handleSaveConfig}
-          className="space-y-3 rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-5"
-        >
-          <h2 className="text-base font-semibold text-[#9e321c]">
-            Configurações da Campanha
-          </h2>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Nome do Santuário / Instituição
-            </label>
-            <input
-              type="text"
-              value={paroquia}
-              onChange={(e) => setParoquia(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Nome da Campanha
-            </label>
-            <input
-              type="text"
-              value={nomeCamp}
-              onChange={(e) => setNomeCamp(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                Meta (R$)
-              </label>
-              <input
-                type="number"
-                step="100"
-                min="1"
-                value={metaVal}
-                onChange={(e) => setMetaVal(e.target.value)}
-                className="tabular-nums w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">
-                Dias p/ alerta de atraso
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={diasAtraso}
-                onChange={(e) => setDiasAtraso(e.target.value)}
-                className="tabular-nums w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Chave Pix Oficial da Campanha (exibida no painel público)
-            </label>
-            <input
-              type="text"
-              value={chavePix}
-              onChange={(e) => setChavePix(e.target.value)}
-              placeholder="Ex: CNPJ ou e-mail Pix do Santuário"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-
-          <label className="flex items-center gap-2 text-xs text-slate-700">
-            <input
-              type="checkbox"
-              checked={painelPublico}
-              onChange={(e) => setPainelPublico(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300"
-            />
-            <span>Habilitar painel público de transparência (somente totais agregados)</span>
-          </label>
-
-          <div className="flex items-center justify-between pt-2">
-            {configSaved ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                <Check className="h-4 w-4" />
-                Salvo
-              </span>
-            ) : (
-              <span />
-            )}
-            <button
-              type="submit"
-              disabled={savingConfig}
-              className="rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010]"
-            >
-              {savingConfig ? 'Salvando...' : 'Salvar configurações'}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* Bloco 3: Histórico de Auditoria */}
+      {/* Bloco 2: Histórico de Auditoria */}
       <section className="rounded-xl border border-[#eadfd3] bg-white p-5">
         <div className="flex items-center gap-2 text-base font-semibold text-[#9e321c]">
           <History className="h-4 w-4" />
@@ -616,6 +348,20 @@ export function AdministracaoView({
           )}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Zerar dados locais do lote?"
+        description="Esta ação apaga os registros salvos localmente neste navegador e restaura os 100 carnês vazios."
+        confirmLabel="Sim, zerar lote local"
+        tone="danger"
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          onResetLocal();
+          setConfirmResetOpen(false);
+          onNotify?.('Lote local zerado com sucesso.', 'warning');
+        }}
+      />
     </div>
   );
 }

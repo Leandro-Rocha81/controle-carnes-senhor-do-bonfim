@@ -1,18 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Check,
+  BookOpen,
+  ClipboardList,
   Layers,
   MessageCircle,
-  Pencil,
   Plus,
   Printer,
   Search,
-  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
   Campanha,
-  Carne,
   CarneComputado,
   FAIXAS_SUGERIDAS,
   LancamentoCarne,
@@ -22,19 +21,24 @@ import {
   buildWhatsAppUrl,
   formatCurrency,
   formatDateBR,
-  todayISO,
 } from '../utils/formatters';
 import { StatusBadge } from './StatusBadge';
+import { LancamentosView } from './LancamentosView';
 
 interface ControleCarnesViewProps {
   campanha: Campanha;
   carnes: CarneComputado[];
   lancamentos: LancamentoCarne[];
   statusFilter: StatusCategoria | 'todos';
+  activeSubTab?: 'carnes' | 'lancamentos';
+  onSubTabChange?: (tab: 'carnes' | 'lancamentos') => void;
   onStatusFilterChange: (f: StatusCategoria | 'todos') => void;
-  onSaveCarne: (carneId: string, patch: Partial<Carne>) => Promise<void>;
   onOpenBaixa: (carneId: string, parcela?: number) => void;
+  onOpenNovoLancamento?: () => void;
+  onToggleLancConferido?: (id: string, conferido: boolean) => Promise<void>;
+  onDeleteLancamento?: (id: string) => Promise<void>;
   onAddCarnes?: (quantidade: number) => Promise<void>;
+  onNavigateContribuintes?: () => void;
   readOnly?: boolean;
 }
 
@@ -54,12 +58,24 @@ export function ControleCarnesView({
   carnes,
   lancamentos,
   statusFilter,
+  activeSubTab,
+  onSubTabChange,
   onStatusFilterChange,
-  onSaveCarne,
   onOpenBaixa,
+  onOpenNovoLancamento,
+  onToggleLancConferido,
+  onDeleteLancamento,
   onAddCarnes,
+  onNavigateContribuintes,
   readOnly = false,
 }: ControleCarnesViewProps) {
+  const [localSubTab, setLocalSubTab] = useState<'carnes' | 'lancamentos'>('carnes');
+  const currentSubTab = activeSubTab ?? localSubTab;
+  const setSubTab = (tab: 'carnes' | 'lancamentos') => {
+    setLocalSubTab(tab);
+    onSubTabChange?.(tab);
+  };
+
   const [search, setSearch] = useState('');
   const [faixaFilter, setFaixaFilter] = useState<string>('todas');
   const [selectedCarneId, setSelectedCarneId] = useState<string | null>(null);
@@ -70,16 +86,6 @@ export function ControleCarnesView({
   const [addingCarnes, setAddingCarnes] = useState(false);
   const [addCarnesError, setAddCarnesError] = useState('');
 
-  // Estado do formulário lateral
-  const [nomeDraft, setNomeDraft] = useState('');
-  const [telDraft, setTelDraft] = useState('');
-  const [valorDraft, setValorDraft] = useState('');
-  const [entregaDraft, setEntregaDraft] = useState('');
-  const [manualDraft, setManualDraft] = useState('');
-  const [obsDraft, setObsDraft] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState(false);
-
   const selectedCarne = useMemo(
     () => carnes.find((c) => c.id === selectedCarneId) ?? null,
     [carnes, selectedCarneId],
@@ -87,13 +93,6 @@ export function ControleCarnesView({
 
   const openDrawer = (c: CarneComputado) => {
     setSelectedCarneId(c.id);
-    setNomeDraft(c.contribuinteNome);
-    setTelDraft(c.telefone);
-    setValorDraft(c.valorSugerido !== null ? String(c.valorSugerido) : '');
-    setEntregaDraft(c.dataEntrega || '');
-    setManualDraft(c.statusManual);
-    setObsDraft(c.observacoes);
-    setSavedNotice(false);
   };
 
   const filteredCarnes = useMemo(() => {
@@ -132,27 +131,6 @@ export function ControleCarnesView({
       .filter((l) => l.carneId === selectedCarne.id)
       .sort((a, b) => a.numeroParcela - b.numeroParcela || a.dataPagamento.localeCompare(b.dataPagamento));
   }, [lancamentos, selectedCarne]);
-
-  const handleSaveDrawer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCarne || readOnly) return;
-    setSaving(true);
-    setSavedNotice(false);
-    try {
-      const parsedVal = valorDraft.trim() ? Number(valorDraft.replace(',', '.')) : null;
-      await onSaveCarne(selectedCarne.id, {
-        contribuinteNome: nomeDraft,
-        telefone: telDraft,
-        valorSugerido: parsedVal !== null && Number.isFinite(parsedVal) ? parsedVal : null,
-        dataEntrega: entregaDraft || (nomeDraft.trim() ? todayISO() : ''),
-        statusManual: manualDraft,
-        observacoes: obsDraft,
-      });
-      setSavedNotice(true);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const maxCarneNumero = useMemo(
     () => carnes.reduce((m, c) => Math.max(m, c.numero), 0),
@@ -198,44 +176,88 @@ export function ControleCarnesView({
       <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <div>
           <h1 className="text-xl font-bold text-[#9e321c]">
-            Controle dos Carnês
+            {currentSubTab === 'carnes'
+              ? 'Controle dos Carnês'
+              : 'Lançamentos — Parcelas dos Carnês'}
           </h1>
           <p className="text-xs text-slate-500">
-            {readOnly
-              ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
-              : `Toque em um contribuinte para editar cadastro ou clique em uma parcela em aberto para dar baixa (${carnes.length} carnês no lote)`}
+            {currentSubTab === 'lancamentos'
+              ? 'Diário completo de parcelas recebidas e conciliação Pix vs. Dinheiro'
+              : readOnly
+                ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
+                : `Clique em uma parcela em aberto para dar baixa ou abra a ficha para conferir parcelas (${carnes.length} carnês no lote)`}
           </p>
         </div>
-        {!readOnly && (
-          <div className="flex flex-wrap items-center gap-2">
-            {onAddCarnes && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAddCarnesError('');
-                  setAddQtdDraft('10');
-                  setShowAddCarnesModal(true);
-                }}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#faf6f0] px-3.5 py-2 text-sm font-semibold text-[#742010] hover:bg-[#f2cb16]/25 sm:flex-initial"
-              >
-                <Layers className="h-4 w-4" />
-                + Adicionar carnês
-              </button>
-            )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setSubTab('carnes')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                currentSubTab === 'carnes'
+                  ? 'bg-[#9e321c] text-white'
+                  : 'text-[#6b4c43] hover:text-[#742010]'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Carnês ({carnes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('lancamentos')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                currentSubTab === 'lancamentos'
+                  ? 'bg-[#9e321c] text-white'
+                  : 'text-[#6b4c43] hover:text-[#742010]'
+              }`}
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              Lançamentos ({lancamentos.length})
+            </button>
+          </div>
+
+          {!readOnly && currentSubTab === 'carnes' && onAddCarnes && (
             <button
               type="button"
               onClick={() => {
-                const firstAvailable = carnes.find((c) => c.statusCategoria === 'disponivel');
-                if (firstAvailable) openDrawer(firstAvailable);
+                setAddCarnesError('');
+                setAddQtdDraft('10');
+                setShowAddCarnesModal(true);
               }}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#742010] sm:flex-initial"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#faf6f0] px-3.5 py-2 text-xs font-semibold text-[#742010] hover:bg-[#f2cb16]/25"
             >
-              <UserPlus className="h-4 w-4" />
-              Entregar próximo carnê livre
+              <Layers className="h-4 w-4" />
+              + Adicionar carnês
             </button>
-          </div>
-        )}
+          )}
+
+          {!readOnly && currentSubTab === 'lancamentos' && onOpenNovoLancamento && (
+            <button
+              type="button"
+              onClick={onOpenNovoLancamento}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+            >
+              <Plus className="h-4 w-4" />
+              Novo lançamento
+            </button>
+          )}
+        </div>
       </div>
+
+      {currentSubTab === 'lancamentos' ? (
+        <LancamentosView
+          lancamentos={lancamentos}
+          carnes={carnes}
+          readOnly={readOnly}
+          embedded
+          onOpenBaixa={() => onOpenNovoLancamento?.()}
+          onToggleConferido={
+            onToggleLancConferido ?? (async () => undefined)
+          }
+          onDelete={onDeleteLancamento ?? (async () => undefined)}
+        />
+      ) : (
+        <>
 
       {/* Filtros e Busca */}
       <div className="space-y-3 rounded-xl border border-[#eadfd3] bg-white p-4">
@@ -393,8 +415,7 @@ export function ControleCarnesView({
                     onClick={() => openDrawer(c)}
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                   >
-                    <Pencil className="h-3.5 w-3.5" />
-                    {readOnly ? 'Ver ficha' : 'Editar ficha'}
+                    Ver ficha
                   </button>
                   <div className="flex items-center gap-1.5">
                     {waUrl && (
@@ -618,133 +639,70 @@ export function ControleCarnesView({
                 </button>
               </div>
 
-              {/* Formulário de Cadastro */}
-              <form onSubmit={handleSaveDrawer} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold text-[#9e321c]">
-                  Dados do contribuinte
-                </h3>
-
-                <fieldset disabled={readOnly} className="space-y-3 disabled:opacity-80">
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Nome do contribuinte
-                  </label>
-                  <input
-                    type="text"
-                    value={nomeDraft}
-                    onChange={(e) => setNomeDraft(e.target.value)}
-                    placeholder="Deixe vazio se o carnê estiver disponível"
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">
-                      Telefone / WhatsApp
-                    </label>
-                    <input
-                      type="text"
-                      value={telDraft}
-                      onChange={(e) => setTelDraft(e.target.value)}
-                      placeholder="(75) 99999-9999"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">
-                      Data da entrega
-                    </label>
-                    <input
-                      type="date"
-                      value={entregaDraft}
-                      onChange={(e) => setEntregaDraft(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Valor sugerido mensal (R$)
-                  </label>
-                  <div className="mb-2 flex flex-wrap gap-1.5">
-                    {FAIXAS_SUGERIDAS.map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setValorDraft(String(v))}
-                        className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                          Number(valorDraft) === v
-                            ? 'border-[#9e321c] bg-[#9e321c] text-white'
-                            : 'border-slate-300 bg-white text-slate-700'
-                        }`}
-                      >
-                        R$ {v}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={valorDraft}
-                    onChange={(e) => setValorDraft(e.target.value)}
-                    placeholder="Outro valor mensal"
-                    className="tabular-nums w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Status manual / Devolução (opcional)
-                  </label>
-                  <select
-                    value={manualDraft}
-                    onChange={(e) => setManualDraft(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">Automático (recomendado)</option>
-                    <option value="Devolvido">Devolvido</option>
-                    <option value="Desistência">Desistência</option>
-                    <option value="Cancelado">Cancelado</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Observações
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={obsDraft}
-                    onChange={(e) => setObsDraft(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between pt-1">
-                  {savedNotice ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                      <Check className="h-4 w-4" />
-                      Salvo com sucesso
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  {!readOnly && (
+              {/* Consulta rápida dos dados cadastrais (fonte única na aba Contribuintes) */}
+              <div className="space-y-3 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-[#9e321c]">
+                    Dados do Contribuinte
+                  </h3>
+                  {!readOnly && onNavigateContribuintes && (
                     <button
-                      type="submit"
-                      disabled={saving}
-                      className="rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCarneId(null);
+                        onNavigateContribuintes();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-1 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc]"
                     >
-                      {saving ? 'Salvando...' : 'Salvar ficha'}
+                      <Users className="h-3.5 w-3.5" />
+                      Gerenciar em Contribuintes
                     </button>
                   )}
                 </div>
-                </fieldset>
-              </form>
+
+                <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-[11px] text-[#6b4c43]">Contribuinte</dt>
+                    <dd className="font-semibold text-[#2b1410]">
+                      {selectedCarne.contribuinteNome || 'Carnê disponível (sem contribuinte)'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[#6b4c43]">Telefone / WhatsApp</dt>
+                    <dd className="font-medium text-[#2b1410]">
+                      {selectedCarne.telefone || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[#6b4c43]">Valor sugerido mensal</dt>
+                    <dd className="tabular-nums font-medium text-[#2b1410]">
+                      {selectedCarne.valorSugerido !== null
+                        ? formatCurrency(selectedCarne.valorSugerido)
+                        : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-[#6b4c43]">Data da entrega</dt>
+                    <dd className="tabular-nums font-medium text-[#2b1410]">
+                      {selectedCarne.dataEntrega ? formatDateBR(selectedCarne.dataEntrega) : '—'}
+                    </dd>
+                  </div>
+                  {selectedCarne.statusManual && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-[11px] text-[#6b4c43]">Status manual</dt>
+                      <dd className="font-semibold text-amber-800">
+                        {selectedCarne.statusManual}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedCarne.observacoes && (
+                    <div className="sm:col-span-2">
+                      <dt className="text-[11px] text-[#6b4c43]">Observações</dt>
+                      <dd className="text-[#2b1410]">{selectedCarne.observacoes}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
 
               {/* Resumo das 12 Parcelas e Histórico */}
               <div className="space-y-3">
@@ -943,6 +901,8 @@ export function ControleCarnesView({
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

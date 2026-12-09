@@ -951,6 +951,21 @@ export async function applyImportedExcel(
   mode: 'merge' | 'replace',
   actorEmail: string,
 ): Promise<AppStateSnapshot> {
+  const maxImportedNumero = Math.max(
+    0,
+    ...payload.carnesUpdates.map((c) => c.numero),
+    ...payload.lancamentos.map((l) => l.numeroCarne),
+  );
+  const maxExistingNumero = current.carnes.reduce((m, c) => Math.max(m, c.numero), 0);
+  if (maxImportedNumero > maxExistingNumero) {
+    let remaining = maxImportedNumero - maxExistingNumero;
+    while (remaining > 0) {
+      const batch = Math.min(200, remaining);
+      current = await addExtraCarnesBatch(useSupabase, current, batch, actorEmail);
+      remaining -= batch;
+    }
+  }
+
   if (useSupabase && supabase) {
     const {
       data: { user },

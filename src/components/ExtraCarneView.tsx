@@ -13,6 +13,7 @@ import {
 } from '../types/domain';
 import { CreateDespesaInput, CreateExtraInput } from '../services/repository';
 import { formatCurrency, formatDateBR, formatExtraId, todayISO } from '../utils/formatters';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ExtraCarneViewProps {
   extras: IngressoExtra[];
@@ -58,6 +59,27 @@ export function ExtraCarneView({
   const [despForn, setDespForn] = useState('');
   const [despValor, setDespValor] = useState('');
   const [despForma, setDespForma] = useState<FormaPagamentoDespesa>('Pix');
+  const [confirmTarget, setConfirmTarget] = useState<
+    | { kind: 'despesa'; item: DespesaObra }
+    | { kind: 'extra'; item: IngressoExtra }
+    | null
+  >(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  const handleConfirmDelete = async () => {
+    if (!confirmTarget) return;
+    setConfirmLoading(true);
+    try {
+      if (confirmTarget.kind === 'despesa' && onDeleteDespesa) {
+        await onDeleteDespesa(confirmTarget.item.id);
+      } else if (confirmTarget.kind === 'extra') {
+        await onDeleteExtra(confirmTarget.item.id);
+      }
+      setConfirmTarget(null);
+    } finally {
+      setConfirmLoading(false);
+    }
+  };
   const [despObs, setDespObs] = useState('');
 
   const handleSubmitDespesa = async (e: React.FormEvent) => {
@@ -317,11 +339,7 @@ export function ExtraCarneView({
                     <div className="flex justify-end border-t border-slate-100 pt-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm(`Remover despesa "${d.descricao}"?`)) {
-                            void onDeleteDespesa(d.id);
-                          }
-                        }}
+                        onClick={() => setConfirmTarget({ kind: 'despesa', item: d })}
                         className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -413,15 +431,7 @@ export function ExtraCarneView({
                     {!readOnly && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
-                            )
-                          ) {
-                            void onDeleteExtra(e.id);
-                          }
-                        }}
+                        onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
                         className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                         title="Excluir ingresso"
                       >
@@ -473,11 +483,7 @@ export function ExtraCarneView({
                           <td className="px-3 py-2.5 text-right">
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`Remover despesa "${d.descricao}"?`)) {
-                                  void onDeleteDespesa(d.id);
-                                }
-                              }}
+                              onClick={() => setConfirmTarget({ kind: 'despesa', item: d })}
                               className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -774,15 +780,7 @@ export function ExtraCarneView({
                     {!readOnly && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
-                            )
-                          ) {
-                            void onDeleteExtra(e.id);
-                          }
-                        }}
+                        onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
                         className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                         title="Excluir ingresso"
                       >
@@ -880,15 +878,7 @@ export function ExtraCarneView({
                       <td className="px-3 py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `Remover ${formatExtraId(e.codigoSequencial)} (${formatCurrency(e.valor)})?`,
-                              )
-                            ) {
-                              void onDeleteExtra(e.id);
-                            }
-                          }}
+                          onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
                           className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                           title="Excluir ingresso"
                         >
@@ -905,6 +895,27 @@ export function ExtraCarneView({
         </div>
       </>
       )}
+
+      <ConfirmDialog
+        open={confirmTarget !== null}
+        title={
+          confirmTarget?.kind === 'despesa'
+            ? 'Remover despesa da obra?'
+            : 'Remover ingresso extra-carnê?'
+        }
+        description={
+          confirmTarget?.kind === 'despesa'
+            ? `Tem certeza que deseja excluir a despesa "${confirmTarget.item.descricao}" no valor de ${formatCurrency(confirmTarget.item.valor)}?`
+            : confirmTarget?.kind === 'extra'
+              ? `Tem certeza que deseja excluir o registro ${formatExtraId(confirmTarget.item.codigoSequencial)} (${confirmTarget.item.origemCanal}) de ${formatCurrency(confirmTarget.item.valor)}?`
+              : ''
+        }
+        confirmLabel="Sim, remover"
+        tone="danger"
+        loading={confirmLoading}
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

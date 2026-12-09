@@ -15,11 +15,13 @@ import {
   formatDateBR,
   formatSeqId,
 } from '../utils/formatters';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface LancamentosViewProps {
   lancamentos: LancamentoCarne[];
   carnes: CarneComputado[];
   readOnly?: boolean;
+  embedded?: boolean;
   onOpenBaixa: () => void;
   onToggleConferido: (id: string, conferido: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -29,6 +31,7 @@ export function LancamentosView({
   lancamentos,
   carnes,
   readOnly = false,
+  embedded = false,
   onOpenBaixa,
   onToggleConferido,
   onDelete,
@@ -36,6 +39,8 @@ export function LancamentosView({
   const [search, setSearch] = useState('');
   const [formaFilter, setFormaFilter] = useState<'todas' | 'Pix' | 'Dinheiro'>('todas');
   const [conferenciaFilter, setConferenciaFilter] = useState<'todos' | 'pendentes'>('todos');
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<LancamentoCarne | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const carneById = useMemo(
     () => new Map(carnes.map((c) => [c.id, c])),
@@ -81,28 +86,41 @@ export function LancamentosView({
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteItem) return;
+    setDeleting(true);
+    try {
+      await onDelete(confirmDeleteItem.id);
+      setConfirmDeleteItem(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold text-[#9e321c]">
-            Diário de Lançamentos dos Carnês
-          </h1>
-          <p className="text-xs text-slate-500">
-            Pagamentos de parcelas (01 a 12) vinculados aos carnês da campanha
-          </p>
+      {!embedded && (
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h1 className="text-xl font-bold text-[#9e321c]">
+              Diário de Lançamentos dos Carnês
+            </h1>
+            <p className="text-xs text-slate-500">
+              Pagamentos de parcelas (01 a 12) vinculados aos carnês da campanha
+            </p>
+          </div>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onOpenBaixa}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010]"
+            >
+              <Plus className="h-4 w-4" />
+              Novo lançamento
+            </button>
+          )}
         </div>
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={onOpenBaixa}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010]"
-          >
-            <Plus className="h-4 w-4" />
-            Novo lançamento
-          </button>
-        )}
-      </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
@@ -266,15 +284,7 @@ export function LancamentosView({
                   {!readOnly && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `Estornar Parcela ${l.numeroParcela} do Carnê ${formatCarneNumber(l.numeroCarne)} (${formatCurrency(l.valorPago)})?`,
-                          )
-                        ) {
-                          void onDelete(l.id);
-                        }
-                      }}
+                      onClick={() => setConfirmDeleteItem(l)}
                       className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
                       title="Estornar lançamento"
                     >
@@ -398,15 +408,7 @@ export function LancamentosView({
                         <td className="px-3 py-2.5 text-right">
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Estornar Parcela ${l.numeroParcela} do Carnê ${formatCarneNumber(l.numeroCarne)} (${formatCurrency(l.valorPago)})?`,
-                                )
-                              ) {
-                                void onDelete(l.id);
-                              }
-                            }}
+                            onClick={() => setConfirmDeleteItem(l)}
                             className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                             title="Estornar lançamento"
                           >
@@ -422,6 +424,21 @@ export function LancamentosView({
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDeleteItem !== null}
+        title="Estornar lançamento de parcela?"
+        description={
+          confirmDeleteItem
+            ? `Tem certeza que deseja estornar a Parcela ${String(confirmDeleteItem.numeroParcela).padStart(2, '0')} do Carnê ${formatCarneNumber(confirmDeleteItem.numeroCarne)} no valor de ${formatCurrency(confirmDeleteItem.valorPago)}?`
+            : ''
+        }
+        confirmLabel="Sim, estornar"
+        tone="danger"
+        loading={deleting}
+        onCancel={() => setConfirmDeleteItem(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

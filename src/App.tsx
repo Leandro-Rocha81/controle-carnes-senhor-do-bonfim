@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
-  ClipboardList,
+  CheckCircle2,
   Clock,
   Coins,
   Eye,
@@ -15,6 +16,7 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AppStateSnapshot,
@@ -60,7 +62,6 @@ import { computeCarnes, computeResumoGeral } from './utils/calculations';
 import { exportWorkbook } from './utils/excelIO';
 import { PainelResumo } from './components/PainelResumo';
 import { ControleCarnesView } from './components/ControleCarnesView';
-import { LancamentosView } from './components/LancamentosView';
 import { ExtraCarneView } from './components/ExtraCarneView';
 import { AdministracaoView } from './components/AdministracaoView';
 import { LancamentoModal } from './components/LancamentoModal';
@@ -72,16 +73,18 @@ import { ContribuintesView } from './components/ContribuintesView';
 
 type TabId =
   | 'resumo'
-  | 'assembleia'
   | 'contribuintes'
   | 'carnes'
-  | 'lancamentos'
   | 'extras'
-  | 'admin'
-  | 'superadmin';
+  | 'assembleia'
+  | 'superadmin'
+  | 'admin';
+
+type ToastTone = 'success' | 'warning' | 'error';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('resumo');
+  const [carnesSubTab, setCarnesSubTab] = useState<'carnes' | 'lancamentos'>('carnes');
   const [carnesStatusFilter, setCarnesStatusFilter] = useState<
     StatusCategoria | 'todos'
   >('todos');
@@ -105,7 +108,7 @@ export function App() {
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string>('');
-  const [toastMsg, setToastMsg] = useState<string>('');
+  const [toast, setToast] = useState<{ msg: string; tone: ToastTone } | null>(null);
 
   // Menu lateral recolhido/estendido + Tempo Real
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
@@ -134,11 +137,11 @@ export function App() {
 
   const isSupabaseActive = Boolean(isSupabaseConfigured && supabase && sessionEmail);
 
-  const notify = useCallback((msg: string) => {
-    setToastMsg(msg);
+  const notify = useCallback((msg: string, tone: ToastTone = 'success') => {
+    setToast({ msg, tone });
     window.setTimeout(() => {
-      setToastMsg((prev) => (prev === msg ? '' : prev));
-    }, 4500);
+      setToast((prev) => (prev?.msg === msg ? null : prev));
+    }, 5500);
   }, []);
 
   const loadState = useCallback(async (useSupabase: boolean) => {
@@ -557,7 +560,7 @@ export function App() {
 
   const handleOpenBaixa = (carneId?: string, parcela?: number) => {
     if (isReadOnlyUser) {
-      notify('Seu perfil atual é Leitor (somente visualização).');
+      notify('Seu perfil atual é Leitor (somente visualização).', 'warning');
       return;
     }
     setBaixaInitialCarneId(carneId);
@@ -568,12 +571,14 @@ export function App() {
   const handleUpdateConfig = async (patch: Partial<Campanha>) => {
     const next = await updateCampanhaConfig(isSupabaseActive, snapshot, patch, actor);
     setSnapshot(next);
+    notify('Configurações atualizadas com sucesso.');
   };
 
   const handleSaveCarne = async (carneId: string, patch: Partial<Carne>) => {
     if (isReadOnlyUser) return;
     const next = await updateCarne(isSupabaseActive, snapshot, carneId, patch, actor);
     setSnapshot(next);
+    notify('Cadastro do contribuinte salvo com sucesso.');
   };
 
   const handleRemoveContribuinte = async (
@@ -603,6 +608,7 @@ export function App() {
     if (isReadOnlyUser) return;
     const next = await createLancamentos(isSupabaseActive, snapshot, input, actor);
     setSnapshot(next);
+    notify('Pagamento de parcela registrado com sucesso.');
   };
 
   const handleToggleLancConferido = async (id: string, conferido: boolean) => {
@@ -620,12 +626,14 @@ export function App() {
     if (isReadOnlyUser) return;
     const next = await deleteLancamento(isSupabaseActive, snapshot, id, actor);
     setSnapshot(next);
+    notify('Lançamento estornado com sucesso.', 'warning');
   };
 
   const handleCreateExtra = async (input: CreateExtraInput) => {
     if (isReadOnlyUser) return;
     const next = await createExtra(isSupabaseActive, snapshot, input, actor);
     setSnapshot(next);
+    notify('Ingresso extra-carnê registrado com sucesso.');
   };
 
   const handleToggleExtraConferido = async (id: string, conferido: boolean) => {
@@ -643,18 +651,21 @@ export function App() {
     if (isReadOnlyUser) return;
     const next = await deleteExtra(isSupabaseActive, snapshot, id, actor);
     setSnapshot(next);
+    notify('Ingresso extra-carnê removido.', 'warning');
   };
 
   const handleCreateDespesa = async (input: CreateDespesaInput) => {
     if (isReadOnlyUser) return;
     const next = await createDespesa(isSupabaseActive, snapshot, input, actor);
     setSnapshot(next);
+    notify('Despesa da obra registrada com sucesso.');
   };
 
   const handleDeleteDespesa = async (id: string) => {
     if (isReadOnlyUser) return;
     const next = await deleteDespesa(isSupabaseActive, snapshot, id, actor);
     setSnapshot(next);
+    notify('Despesa da obra removida.', 'warning');
   };
 
   const handleImportExcel = async (
@@ -801,11 +812,10 @@ export function App() {
     icon: typeof LayoutDashboard;
   }> = [
     { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard },
-    { id: 'assembleia', label: 'Assembleia', icon: Presentation },
     { id: 'contribuintes', label: 'Contribuintes', icon: Users },
     { id: 'carnes', label: 'Controle dos Carnês', icon: BookOpen },
-    { id: 'lancamentos', label: 'Lançamentos (Carnês)', icon: ClipboardList },
     { id: 'extras', label: 'Extra-Carnê', icon: Coins },
+    { id: 'assembleia', label: 'Assembleia', icon: Presentation },
     ...(isSuperadmin
       ? [
           { id: 'superadmin' as const, label: 'Administrador', icon: ShieldCheck },
@@ -1094,9 +1104,33 @@ export function App() {
             isPresentationFullscreen ? 'max-w-[1440px]' : 'max-w-7xl'
           }`}
         >
-          {toastMsg && !isPresentationFullscreen && (
-            <div className="no-print rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-900">
-              {toastMsg}
+          {toast && !isPresentationFullscreen && (
+            <div
+              role="status"
+              className={`no-print flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium shadow-sm ${
+                toast.tone === 'error'
+                  ? 'border-rose-300 bg-rose-50 text-rose-900'
+                  : toast.tone === 'warning'
+                    ? 'border-amber-300 bg-[#fdf6dc] text-[#742010]'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                {toast.tone === 'error' || toast.tone === 'warning' ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                )}
+                <span>{toast.msg}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Fechar aviso"
+                className="rounded p-0.5 opacity-70 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
 
@@ -1144,26 +1178,26 @@ export function App() {
                   canEdit={!isReadOnlyUser}
                   onUpdateMeta={(novaMeta) => handleUpdateConfig({ metaValor: novaMeta })}
                   onUpdateCampanha={handleUpdateConfig}
-                  onExportWorkbook={() =>
-                    exportWorkbook(snapshot, carnesComputados, resumo)
-                  }
+                  onExportWorkbook={() => {
+                    void exportWorkbook(snapshot, carnesComputados, resumo)
+                      .then(() =>
+                        notify('Planilha oficial (.xlsx) gerada com sucesso!', 'success'),
+                      )
+                      .catch((err) =>
+                        notify(
+                          err instanceof Error
+                            ? err.message
+                            : 'Erro ao gerar a planilha Excel oficial.',
+                          'error',
+                        ),
+                      );
+                  }}
                   onNavigateCarnesWithFilter={(cat) => {
                     setCarnesStatusFilter(cat);
+                    setCarnesSubTab('carnes');
                     setActiveTab('carnes');
                   }}
                   onOpenPublicView={() => setPublicMode(true)}
-                />
-              )}
-
-              {activeTab === 'assembleia' && (
-                <AssembleiaView
-                  campanha={snapshot.campanha}
-                  carnes={carnesComputados}
-                  lancamentos={snapshot.lancamentos}
-                  extras={snapshot.extras}
-                  despesas={snapshot.despesas}
-                  resumo={resumo}
-                  onPresentationChange={setAssembleiaPresentation}
                 />
               )}
 
@@ -1186,22 +1220,16 @@ export function App() {
                   carnes={carnesComputados}
                   lancamentos={snapshot.lancamentos}
                   statusFilter={carnesStatusFilter}
+                  activeSubTab={carnesSubTab}
+                  onSubTabChange={setCarnesSubTab}
                   onStatusFilterChange={setCarnesStatusFilter}
                   readOnly={isReadOnlyUser}
-                  onSaveCarne={handleSaveCarne}
                   onAddCarnes={isReadOnlyUser ? undefined : handleAddCarnes}
                   onOpenBaixa={handleOpenBaixa}
-                />
-              )}
-
-              {activeTab === 'lancamentos' && (
-                <LancamentosView
-                  lancamentos={snapshot.lancamentos}
-                  carnes={carnesComputados}
-                  readOnly={isReadOnlyUser}
-                  onOpenBaixa={() => handleOpenBaixa()}
-                  onToggleConferido={handleToggleLancConferido}
-                  onDelete={handleDeleteLancamento}
+                  onOpenNovoLancamento={() => handleOpenBaixa()}
+                  onToggleLancConferido={handleToggleLancConferido}
+                  onDeleteLancamento={handleDeleteLancamento}
+                  onNavigateContribuintes={() => setActiveTab('contribuintes')}
                 />
               )}
 
@@ -1219,18 +1247,28 @@ export function App() {
                 />
               )}
 
+              {activeTab === 'assembleia' && (
+                <AssembleiaView
+                  campanha={snapshot.campanha}
+                  carnes={carnesComputados}
+                  lancamentos={snapshot.lancamentos}
+                  extras={snapshot.extras}
+                  despesas={snapshot.despesas}
+                  resumo={resumo}
+                  onPresentationChange={setAssembleiaPresentation}
+                />
+              )}
+
               {activeTab === 'admin' && isSuperadmin && (
                 <AdministracaoView
                   snapshot={snapshot}
                   carnesComputados={carnesComputados}
                   resumo={resumo}
                   isSupabaseMode={isSupabaseActive}
-                  onUpdateConfig={handleUpdateConfig}
-                  onCreateDespesa={handleCreateDespesa}
-                  onDeleteDespesa={handleDeleteDespesa}
                   onImportExcel={handleImportExcel}
                   onLoadDemo={() => setSnapshot(createDemoSampleSnapshot())}
                   onResetLocal={() => setSnapshot(resetLocalSnapshot())}
+                  onNotify={notify}
                 />
               )}
 
