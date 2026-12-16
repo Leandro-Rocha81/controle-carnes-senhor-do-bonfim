@@ -36,6 +36,16 @@ export interface CreateLancamentoInput {
   observacoes: string;
 }
 
+export interface UpdateLancamentoInput {
+  dataPagamento: string;
+  valorPago: number;
+  formaRepasse: FormaRepasse;
+  comprovantePixId: string;
+  recebidoPor: string;
+  conferidoTesouraria: boolean;
+  observacoes: string;
+}
+
 export interface CreateExtraInput {
   dataEntrada: string;
   origemCanal: CanalExtra;
@@ -550,6 +560,31 @@ export async function createLancamentos(
   if (input.parcelas.length === 0) {
     throw new Error('Selecione ao menos uma parcela para dar baixa.');
   }
+  const uniqueParcelas = Array.from(new Set(input.parcelas));
+  const duplicateLocal = current.lancamentos.find(
+    (l) => l.carneId === input.carneId && uniqueParcelas.includes(l.numeroParcela),
+  );
+  if (duplicateLocal) {
+    throw new Error(
+      `Não é possível lançar outro valor para a Parcela ${String(duplicateLocal.numeroParcela).padStart(2, '0')} do Carnê ${formatCarneNumber(input.numeroCarne)}: ela já possui o lançamento de ${formatCurrency(duplicateLocal.valorPago)}. Se quiser, altere o valor da parcela já lançada ou selecione outra parcela em aberto.`,
+    );
+  }
+
+  if (useSupabase && supabase) {
+    const { data: existingRemote, error: checkErr } = await supabase
+      .from('lancamentos_carnes')
+      .select('numero_parcela, valor_pago')
+      .eq('carne_id', input.carneId)
+      .in('numero_parcela', uniqueParcelas);
+    if (checkErr) throw new Error(checkErr.message);
+    if (existingRemote && existingRemote.length > 0) {
+      const firstDup = existingRemote[0] as { numero_parcela: number; valor_pago: number };
+      throw new Error(
+        `Não é possível lançar outro valor para a Parcela ${String(firstDup.numero_parcela).padStart(2, '0')} do Carnê ${formatCarneNumber(input.numeroCarne)}: ela já possui o lançamento de ${formatCurrency(Number(firstDup.valor_pago ?? 0))}. Se quiser, altere o valor da parcela existente ou selecione outra parcela em aberto.`,
+      );
+    }
+  }
+
   const uploadedPath = await uploadComprovanteIfNeeded(
     current.campanha.id,
     'carnes',
@@ -560,7 +595,7 @@ export async function createLancamentos(
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    const rows = input.parcelas.map((numeroParcela) => ({
+    const rows = uniqueParcelas.map((numeroParcela) => ({
       campanha_id: current.campanha.id,
       carne_id: input.carneId,
       numero_parcela: numeroParcela,
@@ -575,14 +610,21 @@ export async function createLancamentos(
       criado_por: user?.id ?? null,
     }));
     const { error } = await supabase.from('lancamentos_carnes').insert(rows);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.code === '23505' || error.message.toLowerCase().includes('duplicate')) {
+        throw new Error(
+          `Não é possível lançar mais de um valor para a mesma parcela no Carnê ${formatCarneNumber(input.numeroCarne)}. Altere o valor da parcela existente ou selecione outra parcela em aberto.`,
+        );
+      }
+      throw new Error(error.message);
+    }
 
     await appendAudit(true, current, {
       campanhaId: current.campanha.id,
       entidade: 'lancamento',
       entidadeId: input.carneId,
       acao: 'BAIXA_PARCELA',
-      resumo: `Carnê ${formatCarneNumber(input.numeroCarne)}: baixa da(s) parcela(s) ${input.parcelas.join(', ')} (${formatCurrency(input.valorPorParcela * input.parcelas.length)} via ${input.formaRepasse})`,
+      resumo: `Carnê ${formatCarneNumber(input.numeroCarne)}: baixa da(s) parcela(s) ${uniqueParcelas.join(', ')} (${formatCurrency(input.valorPorParcela * uniqueParcelas.length)} via ${input.formaRepasse})`,
       actorEmail,
     });
     return fetchAppState(true);
@@ -590,7 +632,7 @@ export async function createLancamentos(
 
   let nextSeq =
     current.lancamentos.reduce((max, l) => Math.max(max, l.codigoSequencial), 0) + 1;
-  const created: LancamentoCarne[] = input.parcelas.map((numeroParcela) => {
+  const created: LancamentoCarne[] = uniqueParcelas.map((numeroParcela) => {
     const row: LancamentoCarne = {
       id: makeUuid(),
       campanhaId: current.campanha.id,
@@ -621,7 +663,78 @@ export async function createLancamentos(
     entidade: 'lancamento',
     entidadeId: input.carneId,
     acao: 'BAIXA_PARCELA',
-    resumo: `Carnê ${formatCarneNumber(input.numeroCarne)}: baixa da(s) parcela(s) ${input.parcelas.join(', ')} (${formatCurrency(input.valorPorParcela * input.parcelas.length)} via ${input.formaRepasse})`,
+    resumo: `Carnê ${formatCarneNumber(input.numeroCarne)}: baixa da(s) parcela(s) ${uniqueParcelas.join(', ')} (${formatCurrency(input.valorPorParcela * uniqueParcelas.length)} via ${input.formaRepasse})`,
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
+export async function updateLancamento(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  lancamentoId: string,
+  patch: UpdateLancamentoInput,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  if (!Number.isFinite(patch.valorPago) || patch.valorPago <= 0) {
+    throw new Error('Informe um valor válido maior que zero para alterar a parcela.');
+  }
+  const target = current.lancamentos.find((l) => l.id === lancamentoId);
+  if (!target) {
+    throw new Error('Lançamento da parcela não encontrado.');
+  }
+
+  if (useSupabase && supabase) {
+    const { error } = await supabase
+      .from('lancamentos_carnes')
+      .update({
+        data_pagamento: patch.dataPagamento,
+        valor_pago: patch.valorPago,
+        forma_repasse: patch.formaRepasse,
+        comprovante_pix_id: patch.comprovantePixId.trim() || null,
+        recebido_por: patch.recebidoPor.trim() || null,
+        conferido_tesouraria: patch.conferidoTesouraria,
+        observacoes: patch.observacoes.trim() || null,
+      })
+      .eq('id', lancamentoId);
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      entidade: 'lancamento',
+      entidadeId: lancamentoId,
+      acao: 'EDICAO_PARCELA',
+      resumo: `Carnê ${formatCarneNumber(target.numeroCarne)} Parc. ${String(target.numeroParcela).padStart(2, '0')}: valor alterado de ${formatCurrency(target.valorPago)} para ${formatCurrency(patch.valorPago)} (${patch.formaRepasse})`,
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    lancamentos: current.lancamentos.map((l) =>
+      l.id === lancamentoId
+        ? {
+            ...l,
+            dataPagamento: patch.dataPagamento,
+            valorPago: patch.valorPago,
+            formaRepasse: patch.formaRepasse,
+            comprovantePixId: patch.comprovantePixId.trim(),
+            recebidoPor: patch.recebidoPor.trim(),
+            conferidoTesouraria: patch.conferidoTesouraria,
+            observacoes: patch.observacoes.trim(),
+          }
+        : l,
+    ),
+  };
+
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    entidade: 'lancamento',
+    entidadeId: lancamentoId,
+    acao: 'EDICAO_PARCELA',
+    resumo: `Carnê ${formatCarneNumber(target.numeroCarne)} Parc. ${String(target.numeroParcela).padStart(2, '0')}: valor alterado de ${formatCurrency(target.valorPago)} para ${formatCurrency(patch.valorPago)} (${patch.formaRepasse})`,
     actorEmail,
   });
   saveLocalSnapshot(next);
@@ -1001,10 +1114,22 @@ export async function applyImportedExcel(
         .eq('id', id);
     }
 
+    const lancSeenKeys = new Set<string>(
+      mode === 'merge'
+        ? current.lancamentos.map((l) => `${l.carneId}:${l.numeroParcela}`)
+        : [],
+    );
     const lancRows = payload.lancamentos
       .map((l) => {
         const carneId = carneIdByNumero.get(l.numeroCarne);
         if (!carneId) return null;
+        const pairKey = `${carneId}:${l.numeroParcela}`;
+        if (lancSeenKeys.has(pairKey)) {
+          throw new Error(
+            `Planilha contém mais de um pagamento para o Carnê ${formatCarneNumber(l.numeroCarne)}, Parcela ${String(l.numeroParcela).padStart(2, '0')} (ou ela já está paga no sistema). Remova a duplicidade ou importe no modo "Substituir".`,
+          );
+        }
+        lancSeenKeys.add(pairKey);
         return {
           campanha_id: current.campanha.id,
           carne_id: carneId,
@@ -1079,10 +1204,20 @@ export async function applyImportedExcel(
   }
 
   let seqL = base.lancamentos.reduce((m, l) => Math.max(m, l.codigoSequencial), 0) + 1;
+  const lancLocalKeys = new Set<string>(
+    mode === 'merge' ? base.lancamentos.map((l) => `${l.carneId}:${l.numeroParcela}`) : [],
+  );
   const newLancs: LancamentoCarne[] = [];
   for (const l of payload.lancamentos) {
     const c = carneByNum.get(l.numeroCarne);
     if (!c) continue;
+    const pairKey = `${c.id}:${l.numeroParcela}`;
+    if (lancLocalKeys.has(pairKey)) {
+      throw new Error(
+        `Planilha contém mais de um pagamento para o Carnê ${formatCarneNumber(l.numeroCarne)}, Parcela ${String(l.numeroParcela).padStart(2, '0')} (ou ela já está paga no sistema). Remova a duplicidade ou importe no modo "Substituir".`,
+      );
+    }
+    lancLocalKeys.add(pairKey);
     newLancs.push({
       id: makeUuid(),
       campanhaId: base.campanha.id,

@@ -639,7 +639,7 @@ export function AuthScreen({
 
   return (
     <div
-      className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#7e2212] p-4"
+      className="relative flex min-h-dvh items-center justify-center overflow-x-hidden bg-[#7e2212] p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
       style={{
         backgroundImage:
           "radial-gradient(circle at 50% 45%, rgba(158, 50, 28, 0.35), rgba(74, 18, 8, 0.78)), url('/mosaico-carne.png')",

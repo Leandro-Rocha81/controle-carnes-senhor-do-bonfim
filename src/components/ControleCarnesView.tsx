@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
   ClipboardList,
+  Edit3,
   Layers,
   MessageCircle,
   Plus,
@@ -36,6 +37,7 @@ interface ControleCarnesViewProps {
   onOpenBaixa: (carneId: string, parcela?: number) => void;
   onOpenNovoLancamento?: () => void;
   onToggleLancConferido?: (id: string, conferido: boolean) => Promise<void>;
+  onEditLancamento?: (id: string) => void;
   onDeleteLancamento?: (id: string) => Promise<void>;
   onAddCarnes?: (quantidade: number) => Promise<void>;
   onNavigateContribuintes?: () => void;
@@ -64,6 +66,7 @@ export function ControleCarnesView({
   onOpenBaixa,
   onOpenNovoLancamento,
   onToggleLancConferido,
+  onEditLancamento,
   onDeleteLancamento,
   onAddCarnes,
   onNavigateContribuintes,
@@ -254,6 +257,7 @@ export function ControleCarnesView({
           onToggleConferido={
             onToggleLancConferido ?? (async () => undefined)
           }
+          onEdit={onEditLancamento}
           onDelete={onDeleteLancamento ?? (async () => undefined)}
         />
       ) : (
@@ -382,7 +386,7 @@ export function ControleCarnesView({
                     <span>Parcelas ({c.parcelasPagas}/12 pagas)</span>
                     {!readOnly && <span>Toque para baixar</span>}
                   </div>
-                  <div className="grid grid-cols-6 gap-1.5">
+                  <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
                     {c.parcelasValores.map((val, idx) => {
                       const pNum = idx + 1;
                       const paid = val > 0;
@@ -396,13 +400,13 @@ export function ControleCarnesView({
                               ? `Parcela ${pNum}: ${formatCurrency(val)}`
                               : `Parcela ${pNum} em aberto`
                           }
-                          className={`tabular-nums flex h-8 items-center justify-center rounded-md text-xs font-semibold transition ${
+                          className={`tabular-nums flex min-h-[42px] items-center justify-center rounded-md text-xs font-semibold transition ${
                             paid
                               ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                               : 'border border-slate-200 bg-slate-50 text-slate-600 hover:border-[#9e321c] hover:text-[#9e321c]'
                           }`}
                         >
-                          {pNum}
+                          {String(pNum).padStart(2, '0')}
                         </button>
                       );
                     })}
@@ -472,8 +476,8 @@ export function ControleCarnesView({
                 </tr>
               ) : (
                 filteredCarnes.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/80">
-                    <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-semibold text-[#9e321c] tabular-nums">
+                  <tr key={c.id} className="group hover:bg-slate-50/80">
+                    <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-semibold text-[#9e321c] tabular-nums group-hover:bg-slate-50">
                       <button
                         type="button"
                         onClick={() => openDrawer(c)}
@@ -574,8 +578,16 @@ export function ControleCarnesView({
 
       {/* Drawer Lateral de Edição e Ficha do Carnê */}
       {selectedCarne && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
-          <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setSelectedCarneId(null)}
+        >
+          <div
+            className="overscroll-contain flex h-dvh w-full max-w-lg flex-col bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-[#9e321c]">
@@ -766,9 +778,22 @@ export function ControleCarnesView({
                               </div>
                             )}
                           </div>
-                          <span className="tabular-nums font-semibold text-emerald-800">
-                            {formatCurrency(l.valorPago)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="tabular-nums font-semibold text-emerald-800">
+                              {formatCurrency(l.valorPago)}
+                            </span>
+                            {!readOnly && onEditLancamento && (
+                              <button
+                                type="button"
+                                onClick={() => onEditLancamento(l.id)}
+                                className="inline-flex items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2 py-1 text-[11px] font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                                title="Alterar valor desta parcela"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                                Alterar
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

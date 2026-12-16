@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Award,
   BarChart3,
   BookOpen,
@@ -262,11 +263,68 @@ export function AssembleiaView({
   const pctCarnesVendidos =
     campanha.qtdCarnes > 0 ? resumo.carnesEntregues / campanha.qtdCarnes : 0;
 
+  // Análise de dados para tomada de decisão na Assembleia (ritmo, ticket médio e cobertura real)
+  const analiseDados = useMemo(() => {
+    const ativos = carnes.filter(
+      (c) => Boolean(c.contribuinteNome.trim()) && !c.statusManual.trim(),
+    );
+    const parcelasEsperadasAteCorte = ativos.length * Math.max(1, ateParcela);
+    const parcelasPagasAteCorte = lancamentosRecortados.length;
+    const adimplenciaCorte =
+      parcelasEsperadasAteCorte > 0
+        ? Math.min(1, parcelasPagasAteCorte / parcelasEsperadasAteCorte)
+        : 0;
+    const ticketMedioMensal =
+      potencialAtivos.qtdAtivos > 0
+        ? potencialAtivos.mensalContratado / potencialAtivos.qtdAtivos
+        : 0;
+    const mediaArrecadadoPorAtivo =
+      potencialAtivos.qtdAtivos > 0
+        ? potencialAtivos.jaPagoDosAtivos / potencialAtivos.qtdAtivos
+        : 0;
+    const melhorParcela = serieParcelas
+      .filter((s) => s.emRecorte && s.valor > 0)
+      .reduce<(typeof serieParcelas)[number] | null>(
+        (best, curr) => (!best || curr.valor > best.valor ? curr : best),
+        null,
+      );
+    const lacunaAposAtivos = Math.max(
+      0,
+      metricsFiltradas.faltaMeta - potencialAtivos.faltaReceberDosAtivos,
+    );
+    const folgaAposAtivos = Math.max(
+      0,
+      potencialAtivos.faltaReceberDosAtivos - metricsFiltradas.faltaMeta,
+    );
+    const novosCarnes50 = lacunaAposAtivos > 0 ? Math.ceil(lacunaAposAtivos / 600) : 0;
+    const novosCarnes100 = lacunaAposAtivos > 0 ? Math.ceil(lacunaAposAtivos / 1200) : 0;
+
+    return {
+      adimplenciaCorte,
+      parcelasPagasAteCorte,
+      parcelasEsperadasAteCorte,
+      ticketMedioMensal,
+      mediaArrecadadoPorAtivo,
+      melhorParcela,
+      lacunaAposAtivos,
+      folgaAposAtivos,
+      novosCarnes50,
+      novosCarnes100,
+    };
+  }, [
+    carnes,
+    lancamentosRecortados,
+    ateParcela,
+    potencialAtivos,
+    serieParcelas,
+    metricsFiltradas.faltaMeta,
+  ]);
+
   return (
     <div
       className={`space-y-6 ${
         presentationMode
-          ? 'rounded-2xl bg-[#faf6f0] p-4 sm:p-6'
+          ? 'min-h-dvh rounded-2xl bg-[#faf6f0] p-4 sm:p-6'
           : ''
       }`}
     >
@@ -302,7 +360,7 @@ export function AssembleiaView({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#f2cb16] px-4 py-2 text-xs font-bold text-[#2b1410] transition hover:bg-[#e5be10]"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f2cb16] px-4 py-2 text-xs font-bold text-[#2b1410] transition hover:bg-[#e5be10]"
               >
                 {presentationMode ? (
                   <>
@@ -496,44 +554,150 @@ export function AssembleiaView({
               restante.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#2b1410]">
-              <span className="h-3 w-3 rounded-sm bg-[#9e321c]" />
-              Carnês ({formatCurrency(metricsFiltradas.totalCarnes)})
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#2b1410]">
+                <span className="h-3 w-3 rounded-sm bg-[#9e321c]" />
+                Carnês ({formatCurrency(metricsFiltradas.totalCarnes)})
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#2b1410]">
+                <span className="h-3 w-3 rounded-sm bg-[#d6942a]" />
+                Extra-Carnê ({formatCurrency(metricsFiltradas.totalExtra)})
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#6b4c43]">
+                <span className="h-3 w-3 rounded-sm bg-[#eadfd3]" />
+                Restante ({formatCurrency(metricsFiltradas.faltaMeta)})
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 flex h-6 w-full overflow-hidden rounded-full bg-[#eadfd3]">
+            <div
+              className="flex items-center justify-center bg-[#9e321c] text-[10px] font-bold text-white transition-all duration-500"
+              style={{ width: `${pctBarraCarnes}%` }}
+              title={`Carnês: ${formatCurrency(metricsFiltradas.totalCarnes)}`}
+            >
+              {pctBarraCarnes >= 8 ? `${pctBarraCarnes.toFixed(0)}%` : ''}
+            </div>
+            <div
+              className="flex items-center justify-center bg-[#d6942a] text-[10px] font-bold text-[#2b1410] transition-all duration-500"
+              style={{ width: `${pctBarraExtra}%` }}
+              title={`Extra-Carnê: ${formatCurrency(metricsFiltradas.totalExtra)}`}
+            >
+              {pctBarraExtra >= 8 ? `${pctBarraExtra.toFixed(0)}%` : ''}
+            </div>
+          </div>
+      </section>
+
+      {/* Análise de Dados & Projeções Executivas */}
+      <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#6b4c43] uppercase">
+              Adimplência e Ticket Médio
             </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#2b1410]">
-              <span className="h-3 w-3 rounded-sm bg-[#d6942a]" />
-              Extra-Carnê ({formatCurrency(metricsFiltradas.totalExtra)})
+            <Activity className="h-4 w-4 text-[#9e321c]" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="tabular-nums text-2xl font-bold text-[#742010]">
+              {formatPercent(analiseDados.adimplenciaCorte)}
             </span>
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#6b4c43]">
-              <span className="h-3 w-3 rounded-sm bg-[#eadfd3]" />
-              Restante ({formatCurrency(metricsFiltradas.faltaMeta)})
+            <span className="text-xs text-[#6b4c43]">
+              ({analiseDados.parcelasPagasAteCorte}/{analiseDados.parcelasEsperadasAteCorte} parc.
+              até P{String(ateParcela).padStart(2, '0')})
             </span>
           </div>
+          <p className="mt-1.5 text-xs text-[#6b4c43]">
+            Ticket mensal médio:{' '}
+            <strong className="tabular-nums text-[#9e321c]">
+              {formatCurrency(analiseDados.ticketMedioMensal)}
+            </strong>{' '}
+            · Recebido/carnê:{' '}
+            <strong className="tabular-nums text-[#2b1410]">
+              {formatCurrency(analiseDados.mediaArrecadadoPorAtivo)}
+            </strong>
+          </p>
         </div>
 
-        <div className="mt-4 flex h-6 w-full overflow-hidden rounded-full bg-[#eadfd3]">
-          <div
-            className="flex items-center justify-center bg-[#9e321c] text-[10px] font-bold text-white transition-all duration-500"
-            style={{ width: `${pctBarraCarnes}%` }}
-            title={`Carnês: ${formatCurrency(metricsFiltradas.totalCarnes)}`}
-          >
-            {pctBarraCarnes >= 8 ? `${pctBarraCarnes.toFixed(0)}%` : ''}
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#6b4c43] uppercase">
+              Melhor Parcela do Recorte
+            </span>
+            <BarChart3 className="h-4 w-4 text-[#d6942a]" />
           </div>
-          <div
-            className="flex items-center justify-center bg-[#d6942a] text-[10px] font-bold text-[#2b1410] transition-all duration-500"
-            style={{ width: `${pctBarraExtra}%` }}
-            title={`Extra-Carnê: ${formatCurrency(metricsFiltradas.totalExtra)}`}
-          >
-            {pctBarraExtra >= 8 ? `${pctBarraExtra.toFixed(0)}%` : ''}
+          {analiseDados.melhorParcela ? (
+            <>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="tabular-nums text-2xl font-bold text-[#9e321c]">
+                  {formatCurrency(analiseDados.melhorParcela.valor)}
+                </span>
+                <span className="rounded-md bg-[#fdf6dc] px-2 py-0.5 text-xs font-bold text-[#742010]">
+                  Parcela {String(analiseDados.melhorParcela.parcela).padStart(2, '0')}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-[#6b4c43]">
+                Pico com{' '}
+                <strong className="text-[#2b1410]">
+                  {analiseDados.melhorParcela.qtdPagas} carnê(s)
+                </strong>{' '}
+                contribuindo no mês.
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-xs text-[#6b4c43]">
+              Aguardando os primeiros lançamentos neste recorte de parcelas.
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#6b4c43] uppercase">
+              Cobertura Contratada vs Meta
+            </span>
+            <Target className="h-4 w-4 text-[#9e321c]" />
           </div>
+          {metricsFiltradas.faltaMeta <= 0 ? (
+            <p className="mt-2 text-sm font-bold text-emerald-700">
+              Meta 100% superada neste recorte!
+            </p>
+          ) : analiseDados.lacunaAposAtivos <= 0 ? (
+            <>
+              <p className="mt-2 text-sm font-bold text-emerald-800">
+                Os carnês ativos já cobrem a meta!
+              </p>
+              <p className="mt-1.5 text-xs text-[#6b4c43]">
+                Quitando as parcelas restantes dos carnês atuais, projeta-se folga de{' '}
+                <strong className="tabular-nums text-emerald-800">
+                  {formatCurrency(analiseDados.folgaAposAtivos)}
+                </strong>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="tabular-nums text-2xl font-bold text-[#b92b1d]">
+                  {formatCurrency(analiseDados.lacunaAposAtivos)}
+                </span>
+                <span className="text-xs text-[#6b4c43]">além dos ativos</span>
+              </div>
+              <p className="mt-1.5 text-xs text-[#6b4c43]">
+                Equivale a aprox.{' '}
+                <strong className="text-[#742010]">{analiseDados.novosCarnes50} carnês</strong> de
+                R$ 50/mês ou{' '}
+                <strong className="text-[#742010]">{analiseDados.novosCarnes100}</strong> de R$
+                100/mês (ou extra-carnê).
+              </p>
+            </>
+          )}
         </div>
       </section>
 
       {/* Linha Principal de Gráficos Dinâmicos */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Gráfico 1: Evolução por Parcela + Linha Acumulada vs Meta (SVG Interativo) */}
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-8">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5 lg:col-span-8">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="flex items-center gap-2 text-base font-semibold text-[#742010]">
@@ -555,12 +719,14 @@ export function AssembleiaView({
           </div>
 
           <div className="mt-5">
-            <div className="relative h-56 w-full">
+            <div className="relative w-full">
               {/* Linha da Meta no topo proporcional */}
               <svg
-                viewBox="0 0 600 180"
-                className="h-full w-full overflow-visible"
-                preserveAspectRatio="none"
+                viewBox="0 0 600 185"
+                className="h-auto w-full overflow-visible"
+                preserveAspectRatio="xMidYMid meet"
+                role="img"
+                aria-label="Gráfico de evolução da arrecadação por parcela e linha acumulada até a meta"
               >
                 {/* Linha tracejada indicando Meta proporcional */}
                 {(() => {
@@ -606,10 +772,21 @@ export function AssembleiaView({
                   return (
                     <g
                       key={item.parcela}
-                      className="cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Parcela ${String(item.parcela).padStart(2, '0')}: ${formatCurrency(item.valor)}`}
+                      className="cursor-pointer focus:outline-none"
                       onMouseEnter={() => setSelectedParcela(item.parcela)}
+                      onFocus={() => setSelectedParcela(item.parcela)}
                       onClick={() => setSelectedParcela(item.parcela)}
                     >
+                      <rect
+                        x={idx * colW}
+                        y={0}
+                        width={colW}
+                        height={180}
+                        fill="transparent"
+                      />
                       <rect
                         x={x}
                         y={y}
@@ -785,11 +962,13 @@ export function AssembleiaView({
 
           <div className="space-y-2">
             {donutSlices.map((slice, idx) => (
-              <div
+              <button
                 key={slice.label}
+                type="button"
                 onMouseEnter={() => setHoveredSlice(idx)}
                 onMouseLeave={() => setHoveredSlice(null)}
-                className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-xs transition ${
+                onClick={() => setHoveredSlice((prev) => (prev === idx ? null : idx))}
+                className={`flex w-full cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
                   hoveredSlice === idx
                     ? 'border-[#9e321c] bg-[#fdf6dc]'
                     : 'border-[#eadfd3] bg-[#faf6f0]'
@@ -797,7 +976,7 @@ export function AssembleiaView({
               >
                 <span className="flex items-center gap-2 font-medium text-[#2b1410]">
                   <span
-                    className="h-3 w-3 rounded-full"
+                    className="h-3 w-3 shrink-0 rounded-full"
                     style={{ backgroundColor: slice.color }}
                   />
                   {slice.label}
@@ -805,7 +984,7 @@ export function AssembleiaView({
                 <span className="tabular-nums font-bold text-[#742010]">
                   {formatCurrency(slice.valor)} ({formatPercent(slice.pct)})
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Edit3,
   ExternalLink,
   Plus,
   Search,
@@ -24,6 +25,7 @@ interface LancamentosViewProps {
   embedded?: boolean;
   onOpenBaixa: () => void;
   onToggleConferido: (id: string, conferido: boolean) => Promise<void>;
+  onEdit?: (id: string) => void;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -34,6 +36,7 @@ export function LancamentosView({
   embedded = false,
   onOpenBaixa,
   onToggleConferido,
+  onEdit,
   onDelete,
 }: LancamentosViewProps) {
   const [search, setSearch] = useState('');
@@ -282,15 +285,28 @@ export function LancamentosView({
                   </button>
 
                   {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteItem(l)}
-                      className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
-                      title="Estornar lançamento"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Estornar
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(l.id)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#742010] hover:bg-[#fdf6dc]"
+                          title="Alterar valor da parcela"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Editar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteItem(l)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                        title="Estornar lançamento"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Estornar
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -405,15 +421,29 @@ export function LancamentosView({
                         </button>
                       </td>
                       {!readOnly && (
-                        <td className="px-3 py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteItem(l)}
-                            className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
-                            title="Estornar lançamento"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {onEdit && (
+                              <button
+                                type="button"
+                                onClick={() => onEdit(l.id)}
+                                className="rounded-md p-1.5 text-slate-500 hover:bg-[#fdf6dc] hover:text-[#742010]"
+                                title="Alterar valor da parcela"
+                                aria-label="Alterar valor da parcela"
+                              >
+                                <Edit3 className="h-4 w-4" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteItem(l)}
+                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                              title="Estornar lançamento"
+                              aria-label="Estornar lançamento"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>

@@ -31,13 +31,13 @@ export function PublicoView({
   };
 
   return (
-    <div className="min-h-screen bg-[#faf6f0] px-4 py-8">
+    <div className="min-h-dvh bg-[#faf6f0] px-4 py-6 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(2rem+env(safe-area-inset-bottom,0px))] sm:py-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBackToTreasury}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs font-medium text-[#2b1410] hover:bg-[#fdf6dc]"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 text-xs font-medium text-[#2b1410] hover:bg-[#fdf6dc]"
           >
             <ArrowLeft className="h-4 w-4" />
             {isAuthenticated ? 'Voltar para a Tesouraria' : 'Acesso da Tesouraria'}
@@ -164,15 +164,19 @@ export function PublicoView({
           <h2 className="text-base font-semibold text-[#742010]">
             Evolução das 12 parcelas dos carnês
           </h2>
-          <div className="mt-5 overflow-x-auto pb-1">
-            <div className="grid min-w-[360px] grid-cols-12 items-end gap-2 sm:min-w-0" style={{ minHeight: 150 }}>
+          <div className="mt-5">
+            <div className="grid grid-cols-12 items-end gap-1 sm:gap-2" style={{ minHeight: 150 }}>
               {resumo.arrecadacaoPorParcela.map((item) => {
                 const h =
                   item.valorArrecadado > 0
                     ? Math.max(8, (item.valorArrecadado / maxParcela) * 100)
                     : 4;
                 return (
-                  <div key={item.parcela} className="flex h-36 flex-col items-center justify-end gap-1">
+                  <div
+                    key={item.parcela}
+                    className="flex h-36 flex-col items-center justify-end gap-1"
+                    title={`${item.label}: ${item.qtdPagas} pagas (${formatCurrency(item.valorArrecadado)})`}
+                  >
                     <span className="tabular-nums text-[10px] text-[#6b4c43]">
                       {item.qtdPagas > 0 ? item.qtdPagas : ''}
                     </span>
@@ -182,7 +186,7 @@ export function PublicoView({
                         style={{ height: `${h}%` }}
                       />
                     </div>
-                    <span className="tabular-nums text-xs font-medium text-[#6b4c43]">
+                    <span className="tabular-nums text-[11px] font-medium text-[#6b4c43] sm:text-xs">
                       {String(item.parcela).padStart(2, '0')}
                     </span>
                   </div>

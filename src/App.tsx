@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Presentation,
@@ -44,6 +45,7 @@ import {
   CreateExtraInput,
   CreateLancamentoInput,
   ImportedExcelPayload,
+  UpdateLancamentoInput,
   addExtraCarnesBatch,
   applyImportedExcel,
   createDespesa,
@@ -58,6 +60,7 @@ import {
   removeContribuinteFromCarne,
   toggleExtraConferido,
   toggleLancamentoConferido,
+  updateLancamento,
   updateCampanhaConfig,
   updateCarne,
 } from './services/repository';
@@ -128,6 +131,7 @@ export function App() {
   const [assembleiaPresentation, setAssembleiaPresentation] = useState<boolean>(false);
   const [maintenanceLoginOpen, setMaintenanceLoginOpen] = useState<boolean>(false);
   const [previewMaintenance, setPreviewMaintenance] = useState<boolean>(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState<boolean>(false);
 
   // Modal de redefinição de senha via link PASSWORD_RECOVERY
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
@@ -140,6 +144,7 @@ export function App() {
   const [baixaModalOpen, setBaixaModalOpen] = useState(false);
   const [baixaInitialCarneId, setBaixaInitialCarneId] = useState<string | undefined>();
   const [baixaInitialParcela, setBaixaInitialParcela] = useState<number | undefined>();
+  const [baixaInitialEditId, setBaixaInitialEditId] = useState<string | undefined>();
 
   const isSupabaseActive = Boolean(isSupabaseConfigured && supabase && sessionEmail);
 
@@ -571,8 +576,20 @@ export function App() {
       notify('Seu perfil atual é Leitor (somente visualização).', 'warning');
       return;
     }
+    setBaixaInitialEditId(undefined);
     setBaixaInitialCarneId(carneId);
     setBaixaInitialParcela(parcela);
+    setBaixaModalOpen(true);
+  };
+
+  const handleOpenEditLancamento = (lancamentoId: string) => {
+    if (isReadOnlyUser) {
+      notify('Seu perfil atual é Leitor (somente visualização).', 'warning');
+      return;
+    }
+    setBaixaInitialCarneId(undefined);
+    setBaixaInitialParcela(undefined);
+    setBaixaInitialEditId(lancamentoId);
     setBaixaModalOpen(true);
   };
 
@@ -617,6 +634,22 @@ export function App() {
     const next = await createLancamentos(isSupabaseActive, snapshot, input, actor);
     setSnapshot(next);
     notify('Pagamento de parcela registrado com sucesso.');
+  };
+
+  const handleUpdateLancamento = async (
+    lancamentoId: string,
+    patch: UpdateLancamentoInput,
+  ) => {
+    if (isReadOnlyUser) return;
+    const next = await updateLancamento(
+      isSupabaseActive,
+      snapshot,
+      lancamentoId,
+      patch,
+      actor,
+    );
+    setSnapshot(next);
+    notify('Valor da parcela atualizado com sucesso.');
   };
 
   const handleToggleLancConferido = async (id: string, conferido: boolean) => {
@@ -693,8 +726,8 @@ export function App() {
 
   if (isSupabaseConfigured && !authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
-        Verificando sessão no Supabase...
+      <div className="flex min-h-dvh items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
+        Verificando sessão no Supabase…
       </div>
     );
   }
@@ -712,7 +745,7 @@ export function App() {
     }
 
     return (
-      <div className="min-h-screen bg-[#7e2212]">
+      <div className="min-h-dvh bg-[#7e2212]">
         <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#f2cb16]/40 bg-[#fdf6dc] px-4 py-2.5 text-xs text-[#742010]">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Wrench className="h-3.5 w-3.5 text-[#9e321c]" />
@@ -749,8 +782,8 @@ export function App() {
 
   if (SITE_IN_MAINTENANCE && sessionEmail && !currentProfile) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
-        Verificando permissão de acesso...
+      <div className="flex min-h-dvh items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
+        Verificando permissão de acesso…
       </div>
     );
   }
@@ -907,7 +940,7 @@ export function App() {
 
   if (currentProfile && !currentProfile.ativo && !isSuperadmin) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] p-4">
+      <div className="flex min-h-dvh items-center justify-center bg-[#faf6f0] p-4">
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-sm">
           <div className="h-2 w-full bg-[#f2cb16]" />
           <div className="bg-[#9e321c] px-6 py-6 text-white">
@@ -1007,9 +1040,16 @@ export function App() {
   const isPresentationFullscreen =
     activeTab === 'assembleia' && assembleiaPresentation;
 
+  const mobilePrimaryTabs = navItems.filter((item) =>
+    ['resumo', 'contribuintes', 'carnes', 'assembleia'].includes(item.id),
+  );
+  const mobileMoreTabs = navItems.filter(
+    (item) => !['resumo', 'contribuintes', 'carnes', 'assembleia'].includes(item.id),
+  );
+
   return (
     <div
-      className={`min-h-screen overflow-x-hidden bg-[#faf6f0] transition-all duration-300 ${
+      className={`min-h-dvh overflow-x-hidden bg-[#faf6f0] transition-[padding] duration-300 ${
         isPresentationFullscreen
           ? 'lg:pl-0'
           : sidebarCollapsed
@@ -1017,6 +1057,12 @@ export function App() {
             : 'lg:pl-64'
       }`}
     >
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-[#f2cb16] focus:px-3 focus:py-2 focus:text-xs focus:font-bold focus:text-[#2b1410] focus:shadow-lg"
+      >
+        Pular para o conteúdo principal
+      </a>
       {/* Sidebar Fixa Desktop (Recolher / Estender e deslocamento em tela cheia da Assembleia) */}
       <aside
         className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-all duration-300 ${
@@ -1183,7 +1229,7 @@ export function App() {
 
       {/* Topbar Mobile e Tablet (Fixo no topo; oculta na projeção em tela cheia da Assembleia) */}
       <header
-        className={`no-print sticky top-0 z-30 border-b border-[#742010] bg-[#9e321c] px-4 py-3 text-white shadow-sm ${
+        className={`no-print sticky top-0 z-30 border-b border-[#742010] bg-[#9e321c] px-4 py-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] text-white shadow-sm ${
           isPresentationFullscreen ? 'hidden' : 'lg:hidden'
         }`}
       >
@@ -1223,21 +1269,23 @@ export function App() {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="rounded-lg bg-[#742010] p-1.5 text-amber-100"
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#742010] text-amber-100 hover:bg-[#5c180a]"
               title="Sair / Trocar conta"
+              aria-label="Sair ou trocar conta"
             >
               <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <nav className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1.5">
+        {/* Barra de abas em Tablet (640px a 1023px); celular usa barra inferior ergonômica */}
+        <nav className="no-scrollbar mt-2.5 hidden gap-1.5 overflow-x-auto pb-1 sm:flex">
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === item.id
                   ? 'bg-[#faf6f0] font-semibold text-[#742010]'
                   : 'bg-[#742010] text-amber-50 hover:bg-[#742010]/80'
@@ -1250,7 +1298,12 @@ export function App() {
       </header>
 
       {/* Área principal */}
-      <main className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8">
+      <main
+        id="conteudo-principal"
+        className={`flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8 ${
+          isPresentationFullscreen ? '' : 'pb-24 sm:pb-6 lg:pb-8'
+        }`}
+      >
         <div
           className={`mx-auto space-y-4 ${
             isPresentationFullscreen ? 'max-w-[1440px]' : 'max-w-7xl'
@@ -1398,6 +1451,7 @@ export function App() {
                   onOpenBaixa={handleOpenBaixa}
                   onOpenNovoLancamento={() => handleOpenBaixa()}
                   onToggleLancConferido={handleToggleLancConferido}
+                  onEditLancamento={handleOpenEditLancamento}
                   onDeleteLancamento={handleDeleteLancamento}
                   onNavigateContribuintes={() => setActiveTab('contribuintes')}
                 />
@@ -1458,15 +1512,159 @@ export function App() {
         </div>
       </main>
 
+      {/* Barra de Navegação Inferior Ergonômica para Celular (<640px) */}
+      {!isPresentationFullscreen && (
+        <nav
+          aria-label="Navegação principal mobile"
+          className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#eadfd3] bg-white/95 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-4px_20px_rgba(43,20,16,0.08)] backdrop-blur-md sm:hidden"
+        >
+          <div className="grid grid-cols-5">
+            {mobilePrimaryTabs.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id && !mobileMoreOpen;
+              const shortLabel =
+                item.id === 'resumo'
+                  ? 'Resumo'
+                  : item.id === 'contribuintes'
+                    ? 'Fiéis'
+                    : item.id === 'carnes'
+                      ? 'Carnês'
+                      : 'Assembleia';
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    setActiveTab(item.id);
+                  }}
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-semibold ${
+                    active ? 'text-[#9e321c]' : 'text-[#6b4c43]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-11 items-center justify-center rounded-full ${
+                      active ? 'bg-[#fdf6dc] ring-1 ring-[#d6942a]/50' : ''
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="truncate">{shortLabel}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen((v) => !v)}
+              aria-expanded={mobileMoreOpen}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-semibold ${
+                mobileMoreOpen || mobileMoreTabs.some((t) => t.id === activeTab)
+                  ? 'text-[#9e321c]'
+                  : 'text-[#6b4c43]'
+              }`}
+            >
+              <span
+                className={`flex h-7 w-11 items-center justify-center rounded-full ${
+                  mobileMoreOpen || mobileMoreTabs.some((t) => t.id === activeTab)
+                    ? 'bg-[#fdf6dc] ring-1 ring-[#d6942a]/50'
+                    : ''
+                }`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </span>
+              <span>Mais</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Menu Deslizante Inferior Mobile ("Mais") */}
+      {mobileMoreOpen && !isPresentationFullscreen && (
+        <div
+          className="fixed inset-0 z-40 flex items-end bg-black/45 backdrop-blur-[1px] sm:hidden"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setMobileMoreOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-2xl border-t border-[#eadfd3] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between border-b border-[#eadfd3] pb-3">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#9e321c]">Mais opções do sistema</div>
+                {currentProfile && (
+                  <div className="truncate text-[11px] text-[#6b4c43]">
+                    {currentProfile.email} ·{' '}
+                    {isSuperadmin
+                      ? 'Administrador'
+                      : currentProfile.role === 'leitor'
+                        ? 'Leitor'
+                        : 'Operador'}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMoreOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-[#6b4c43] hover:bg-[#faf6f0]"
+                aria-label="Fechar menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {mobileMoreTabs.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMoreOpen(false);
+                    }}
+                    className={`flex min-h-[46px] w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold ${
+                      active
+                        ? 'border-[#9e321c] bg-[#fdf6dc] text-[#9e321c]'
+                        : 'border-[#eadfd3] bg-[#faf6f0]/60 text-[#2b1410]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-[#9e321c]" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  void handleLogout();
+                }}
+                className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800"
+              >
+                <LogOut className="h-4 w-4" />
+                Sair / Trocar conta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <LancamentoModal
         open={baixaModalOpen}
         carnes={carnesComputados}
         existingLancamentos={snapshot.lancamentos}
         initialCarneId={baixaInitialCarneId}
         initialParcela={baixaInitialParcela}
+        initialEditLancamentoId={baixaInitialEditId}
         isSupabaseMode={isSupabaseActive}
         onClose={() => setBaixaModalOpen(false)}
         onSubmit={handleCreateLancamentos}
+        onUpdateLancamento={handleUpdateLancamento}
       />
 
       {recoveryModalJsx}

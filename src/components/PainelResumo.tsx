@@ -371,11 +371,65 @@ export function PainelResumo({
 
       {/* Consolidação Geral + Status dos 100 Carnês */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-7">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5 lg:col-span-7">
           <h2 className="text-base font-semibold text-[#9e321c]">
-            1. Consolidação Geral (Carnês + Extra-Carnê)
+            Consolidação Geral (Carnês + Extra-Carnê)
           </h2>
-          <div className="mt-4 overflow-x-auto">
+
+          {/* Visão em cards no celular (<640px) para leitura sem rolagem horizontal */}
+          <div className="mt-4 space-y-2.5 sm:hidden">
+            {[
+              {
+                titulo: `Carnês (001 a ${String(campanha.qtdCarnes || 100).padStart(3, '0')})`,
+                pix: resumo.carnesPix,
+                dinheiro: resumo.carnesDinheiro,
+                total: resumo.carnesTotal,
+                tone: 'border-[#eadfd3] bg-[#faf6f0]/60 text-[#9e321c]',
+              },
+              {
+                titulo: 'Ingressos Extra-Carnê',
+                pix: resumo.extraPix,
+                dinheiro: resumo.extraDinheiro,
+                total: resumo.extraTotal,
+                tone: 'border-teal-200 bg-teal-50/40 text-teal-900',
+              },
+            ].map((item) => {
+              const pct =
+                resumo.totalGeralArrecadado > 0
+                  ? formatPercent(item.total / resumo.totalGeralArrecadado)
+                  : '0,0%';
+              return (
+                <div key={item.titulo} className={`rounded-xl border p-3 ${item.tone}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-bold">{item.titulo}</span>
+                    <span className="tabular-nums text-sm font-bold">{formatCurrency(item.total)}</span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#6b4c43] tabular-nums">
+                    <span>Pix: {formatCurrency(item.pix)}</span>
+                    <span>Din.: {formatCurrency(item.dinheiro)}</span>
+                    <span className="font-semibold">{pct}</span>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="rounded-xl border border-[#9e321c]/30 bg-[#fdf6dc]/70 p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-bold text-[#9e321c]">Total Geral</span>
+                <span className="tabular-nums text-base font-bold text-[#9e321c]">
+                  {formatCurrency(resumo.totalGeralArrecadado)}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[11px] text-[#742010] tabular-nums">
+                <span>Pix: {formatCurrency(resumo.totalPixGeral)}</span>
+                <span>Din.: {formatCurrency(resumo.totalDinheiroGeral)}</span>
+                <span className="font-semibold">
+                  {resumo.totalGeralArrecadado > 0 ? '100,0%' : '0,0%'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
@@ -455,12 +509,12 @@ export function PainelResumo({
         </div>
 
         {/* Status dos 100 Carnês */}
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5 lg:col-span-5">
-          <div className="flex items-center justify-between">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5 lg:col-span-5">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[#9e321c]">
-              2. Status dos {campanha.qtdCarnes} Carnês
+              Status dos {campanha.qtdCarnes} Carnês
             </h2>
-            <span className="text-xs text-slate-500">Clique para filtrar</span>
+            <span className="text-xs text-slate-500">Toque para filtrar</span>
           </div>
           <div className="mt-3 divide-y divide-slate-100">
             {STATUS_ROWS.map((row) => {
@@ -492,11 +546,34 @@ export function PainelResumo({
 
       {/* Detalhamento Extra-Carnê + Faixas de Contribuição */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
           <h2 className="text-base font-semibold text-[#9e321c]">
-            3. Ingressos Extra-Carnê por Canal
+            Ingressos Extra-Carnê por Canal
           </h2>
-          <div className="mt-4 overflow-x-auto">
+
+          <div className="mt-4 space-y-2 sm:hidden">
+            {resumo.extraPorCanal.map((row) => (
+              <div
+                key={row.canal}
+                className="rounded-lg border border-[#eadfd3] bg-[#faf6f0]/50 p-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#2b1410]">
+                    {row.canal} <span className="text-[#6b4c43] font-normal">({row.qtd})</span>
+                  </span>
+                  <span className="tabular-nums font-bold text-[#b54128]">
+                    {formatCurrency(row.total)}
+                  </span>
+                </div>
+                <div className="mt-1 flex justify-between text-[11px] text-[#6b4c43] tabular-nums">
+                  <span>Pix: {formatCurrency(row.pix)}</span>
+                  <span>Dinheiro: {formatCurrency(row.dinheiro)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
@@ -524,14 +601,37 @@ export function PainelResumo({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#eadfd3] bg-white p-5">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
           <h2 className="text-base font-semibold text-[#9e321c]">
-            4. Distribuição por Faixa de Contribuição (Carnês)
+            Distribuição por Faixa de Contribuição (Carnês)
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Calculada pela faixa mensal definida em cada carnê
           </p>
-          <div className="mt-3 overflow-x-auto">
+
+          <div className="mt-3 space-y-2 sm:hidden">
+            {resumo.distribuicaoFaixas.map((f) => (
+              <div
+                key={f.label}
+                className="rounded-lg border border-[#eadfd3] bg-[#faf6f0]/50 p-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#2b1410]">{f.label}</span>
+                  <span className="tabular-nums font-bold text-[#9e321c]">
+                    {formatCurrency(f.valorArrecadado)}
+                  </span>
+                </div>
+                <div className="mt-1 flex justify-between text-[11px] text-[#6b4c43] tabular-nums">
+                  <span>
+                    {f.carnesEscolhidos} carnês · {f.parcelasPagas} parc. pagas
+                  </span>
+                  <span>{formatPercent(f.percentualCarnes)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-3 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
@@ -563,11 +663,11 @@ export function PainelResumo({
       </section>
 
       {/* Arrecadação por Parcela (01 a 12) */}
-      <section className="rounded-xl border border-[#eadfd3] bg-white p-5">
+      <section className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-semibold text-[#9e321c]">
-              5. Arrecadação por Parcela (01 a 12)
+              Arrecadação por Parcela (01 a 12)
             </h2>
             <p className="text-xs text-slate-500">
               Acompanhamento mês a mês da adimplência ao longo das 12 parcelas
@@ -575,8 +675,8 @@ export function PainelResumo({
           </div>
         </div>
 
-        <div className="mt-5 overflow-x-auto pb-1">
-          <div className="grid min-w-[380px] grid-cols-12 items-end gap-2 sm:min-w-0 sm:gap-3" style={{ minHeight: 168 }}>
+        <div className="mt-5">
+          <div className="grid grid-cols-12 items-end gap-1 sm:gap-3" style={{ minHeight: 168 }}>
             {resumo.arrecadacaoPorParcela.map((item) => {
               const heightPct =
                 item.valorArrecadado > 0
@@ -624,8 +724,16 @@ export function PainelResumo({
       </section>
 
       {configModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !savingCfg && setConfigModalOpen(false)}
+        >
+          <div
+            className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
               <h2 className="font-display text-lg font-bold">
                 Ajustes Operacionais da Campanha

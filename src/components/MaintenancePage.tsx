@@ -35,7 +35,7 @@ export function MaintenancePage({
 }: MaintenancePageProps) {
   return (
     <div
-      className="relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-[#7e2212] p-4 sm:p-6"
+      className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-[#7e2212] p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-6"
       style={{
         backgroundImage:
           "radial-gradient(circle at 50% 45%, rgba(158, 50, 28, 0.38), rgba(74, 18, 8, 0.84)), url('/mosaico-carne.png')",

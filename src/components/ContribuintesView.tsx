@@ -791,8 +791,16 @@ export function ContribuintesView({
 
       {/* Modal de Edição Completa */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="overscroll-contain max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
               <h2 className="font-display text-lg font-bold">
                 Editar Contribuinte — Carnê Nº {editing.numeroFormatado}
@@ -908,8 +916,16 @@ export function ContribuintesView({
       )}
       {/* Modal de Confirmação de Exclusão de Contribuinte */}
       {deletingTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !deleting && setDeletingTarget(null)}
+        >
+          <div
+            className="overscroll-contain max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between bg-rose-700 px-5 py-4 text-white">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-5 w-5 text-amber-200" />
