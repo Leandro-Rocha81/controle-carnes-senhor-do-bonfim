@@ -35,7 +35,7 @@ interface AuthScreenProps {
     isNewSignup?: boolean;
   }) => void;
   onLocalResetPassword?: (email: string, newPassword: string) => void;
-  onOpenPublicView: () => void;
+  onOpenPublicView?: () => void;
 }
 
 type AuthViewMode = 'login' | 'signup' | 'forgot';
@@ -1180,16 +1180,18 @@ export function AuthScreen({
             </div>
           )}
 
-          <div className="border-t border-[#eadfd3] pt-3 text-center">
-            <button
-              type="button"
-              onClick={onOpenPublicView}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9e321c] hover:underline"
-            >
-              <Eye className="h-3.5 w-3.5" />
-              Acessar painel público de transparência
-            </button>
-          </div>
+          {onOpenPublicView && (
+            <div className="border-t border-[#eadfd3] pt-3 text-center">
+              <button
+                type="button"
+                onClick={onOpenPublicView}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9e321c] hover:underline"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Acessar painel público de transparência
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

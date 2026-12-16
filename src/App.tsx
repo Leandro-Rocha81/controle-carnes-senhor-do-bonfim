@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -16,8 +17,10 @@ import {
   Settings,
   ShieldCheck,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
+import { SITE_IN_MAINTENANCE } from './config/maintenance';
 import {
   AppStateSnapshot,
   AppUserProfile,
@@ -70,6 +73,7 @@ import { AuthScreen } from './components/AuthScreen';
 import { SuperadminView } from './components/SuperadminView';
 import { AssembleiaView } from './components/AssembleiaView';
 import { ContribuintesView } from './components/ContribuintesView';
+import { MaintenancePage } from './components/MaintenancePage';
 
 type TabId =
   | 'resumo'
@@ -122,6 +126,8 @@ export function App() {
   const [realtimeLive, setRealtimeLive] = useState<boolean>(false);
   const [realtimeVersion, setRealtimeVersion] = useState<number>(0);
   const [assembleiaPresentation, setAssembleiaPresentation] = useState<boolean>(false);
+  const [maintenanceLoginOpen, setMaintenanceLoginOpen] = useState<boolean>(false);
+  const [previewMaintenance, setPreviewMaintenance] = useState<boolean>(false);
 
   // Modal de redefinição de senha via link PASSWORD_RECOVERY
   const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
@@ -555,6 +561,8 @@ export function App() {
     setSessionEmail(null);
     setSessionUserId('');
     setCurrentProfile(null);
+    setPreviewMaintenance(false);
+    setMaintenanceLoginOpen(false);
     setActiveTab('resumo');
   };
 
@@ -683,6 +691,94 @@ export function App() {
     setSnapshot(next);
   };
 
+  if (isSupabaseConfigured && !authChecked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
+        Verificando sessão no Supabase...
+      </div>
+    );
+  }
+
+  if (SITE_IN_MAINTENANCE && !sessionEmail) {
+    if (!maintenanceLoginOpen) {
+      return (
+        <MaintenancePage
+          paroquiaNome={snapshot.campanha.paroquiaNome}
+          campanhaNome={snapshot.campanha.nome}
+          subtituloLocal={snapshot.campanha.subtituloLocal}
+          onOpenSuperadminLogin={() => setMaintenanceLoginOpen(true)}
+        />
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-[#7e2212]">
+        <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#f2cb16]/40 bg-[#fdf6dc] px-4 py-2.5 text-xs text-[#742010]">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Wrench className="h-3.5 w-3.5 text-[#9e321c]" />
+            Manutenção em andamento — acesso restrito somente ao Superadministrador.
+          </span>
+          <button
+            type="button"
+            onClick={() => setMaintenanceLoginOpen(false)}
+            className="inline-flex items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2.5 py-1 font-semibold text-[#742010] hover:bg-[#faf6f0]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Voltar à página de manutenção
+          </button>
+        </div>
+        <AuthScreen
+          paroquiaNome={snapshot.campanha.paroquiaNome}
+          subtituloLocal={snapshot.campanha.subtituloLocal ?? 'Alto do Cruzeiro - Feira - BA'}
+          sloganCampanha={
+            snapshot.campanha.sloganCampanha ??
+            'Sua fé move montanhas, sua partilha mantém de pé nossa igreja!'
+          }
+          campanhaNome={snapshot.campanha.nome}
+          superadminEmail={snapshot.campanha.superadminEmail || configuredSuperadminEmail}
+          permitirLoginGoogle={snapshot.campanha.permitirLoginGoogle !== false}
+          localUsers={snapshot.users ?? []}
+          externalError={authError}
+          onSuccess={() => void loadState(true)}
+          onLocalLogin={handleLocalLogin}
+          onLocalResetPassword={handleLocalResetPassword}
+        />
+      </div>
+    );
+  }
+
+  if (SITE_IN_MAINTENANCE && sessionEmail && !currentProfile) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
+        Verificando permissão de acesso...
+      </div>
+    );
+  }
+
+  if (SITE_IN_MAINTENANCE && sessionEmail && !isSuperadmin) {
+    return (
+      <MaintenancePage
+        paroquiaNome={snapshot.campanha.paroquiaNome}
+        campanhaNome={snapshot.campanha.nome}
+        subtituloLocal={snapshot.campanha.subtituloLocal}
+        blockedUserEmail={sessionEmail}
+        onLogoutBlocked={handleLogout}
+      />
+    );
+  }
+
+  if (SITE_IN_MAINTENANCE && isSuperadmin && previewMaintenance) {
+    return (
+      <MaintenancePage
+        paroquiaNome={snapshot.campanha.paroquiaNome}
+        campanhaNome={snapshot.campanha.nome}
+        subtituloLocal={snapshot.campanha.subtituloLocal}
+        isSuperadminPreview
+        onExitPreview={() => setPreviewMaintenance(false)}
+      />
+    );
+  }
+
   if (publicMode) {
     const pubCampanha = !sessionEmail && publicData ? publicData.campanha : snapshot.campanha;
     const pubResumo = !sessionEmail && publicData ? publicData.resumo : resumo;
@@ -693,14 +789,6 @@ export function App() {
         isAuthenticated={Boolean(sessionEmail)}
         onBackToTreasury={() => setPublicMode(false)}
       />
-    );
-  }
-
-  if (isSupabaseConfigured && !authChecked) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#faf6f0] text-sm text-[#6b4c43]">
-        Verificando sessão no Supabase...
-      </div>
     );
   }
 
@@ -1168,6 +1256,24 @@ export function App() {
             isPresentationFullscreen ? 'max-w-[1440px]' : 'max-w-7xl'
           }`}
         >
+          {SITE_IN_MAINTENANCE && isSuperadmin && !isPresentationFullscreen && (
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6942a] bg-[#fdf6dc] px-4 py-2.5 text-xs text-[#742010] shadow-xs">
+              <span className="inline-flex items-center gap-2 font-semibold">
+                <Wrench className="h-4 w-4 text-[#9e321c]" />
+                Modo Manutenção ATIVO — Somente você (Superadministrador) acessa o site neste
+                momento.
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewMaintenance(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-3 py-1.5 font-semibold text-white hover:bg-[#742010]"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Visualizar página de manutenção
+              </button>
+            </div>
+          )}
+
           {toast && !isPresentationFullscreen && (
             <div
               role="status"
