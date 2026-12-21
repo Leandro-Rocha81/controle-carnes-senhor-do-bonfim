@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -65,18 +65,38 @@ import {
   updateCarne,
 } from './services/repository';
 import { computeCarnes, computeResumoGeral } from './utils/calculations';
-import { exportWorkbook } from './utils/excelIO';
 import { PainelResumo } from './components/PainelResumo';
 import { ControleCarnesView } from './components/ControleCarnesView';
-import { ExtraCarneView } from './components/ExtraCarneView';
-import { AdministracaoView } from './components/AdministracaoView';
 import { LancamentoModal } from './components/LancamentoModal';
-import { PublicoView } from './components/PublicoView';
 import { AuthScreen } from './components/AuthScreen';
-import { SuperadminView } from './components/SuperadminView';
-import { AssembleiaView } from './components/AssembleiaView';
-import { ContribuintesView } from './components/ContribuintesView';
 import { MaintenancePage } from './components/MaintenancePage';
+
+const ContribuintesView = lazy(() =>
+  import('./components/ContribuintesView').then((m) => ({ default: m.ContribuintesView })),
+);
+const ExtraCarneView = lazy(() =>
+  import('./components/ExtraCarneView').then((m) => ({ default: m.ExtraCarneView })),
+);
+const AssembleiaView = lazy(() =>
+  import('./components/AssembleiaView').then((m) => ({ default: m.AssembleiaView })),
+);
+const AdministracaoView = lazy(() =>
+  import('./components/AdministracaoView').then((m) => ({ default: m.AdministracaoView })),
+);
+const SuperadminView = lazy(() =>
+  import('./components/SuperadminView').then((m) => ({ default: m.SuperadminView })),
+);
+const PublicoView = lazy(() =>
+  import('./components/PublicoView').then((m) => ({ default: m.PublicoView })),
+);
+
+function TabFallback() {
+  return (
+    <div className="rounded-2xl border border-[#eadfd3] bg-white p-8 text-center text-sm text-[#6b4c43]">
+      Carregando módulo…
+    </div>
+  );
+}
 
 type TabId =
   | 'resumo'
@@ -322,6 +342,24 @@ export function App() {
               valorArrecadado: Number(p.total_valor),
             }),
           ),
+          fluxoCaixaMensal: [],
+          despesasPorCategoria: [],
+          projecaoMeta: {
+            mediaMensal3m: 0,
+            mesesConsiderados: 0,
+            mesesEstimadosRestantes: null,
+            dataEstimadaConclusao: null,
+            ritmoAceleradoMeses: null,
+            projecaoProximos3Meses: [],
+          },
+          saudeCobranca: {
+            carnesAtrasadosQtd: Number(data.status?.atrasado ?? 0),
+            carnesFaltando1Qtd: Number(data.status?.faltando_1 ?? 0),
+            potencialRecuperacaoAtrasados: 0,
+            potencialQuitacaoFaltando1: 0,
+            valorPrevistoCarteiraAtiva: 0,
+            taxaAdimplencia: 0,
+          },
         },
       });
     });
@@ -816,12 +854,20 @@ export function App() {
     const pubCampanha = !sessionEmail && publicData ? publicData.campanha : snapshot.campanha;
     const pubResumo = !sessionEmail && publicData ? publicData.resumo : resumo;
     return (
-      <PublicoView
-        campanha={pubCampanha}
-        resumo={pubResumo}
-        isAuthenticated={Boolean(sessionEmail)}
-        onBackToTreasury={() => setPublicMode(false)}
-      />
+      <Suspense
+        fallback={
+          <div className="flex min-h-dvh items-center justify-center bg-[#faf6f0] p-6 text-sm text-[#6b4c43]">
+            Carregando painel de transparência…
+          </div>
+        }
+      >
+        <PublicoView
+          campanha={pubCampanha}
+          resumo={pubResumo}
+          isAuthenticated={Boolean(sessionEmail)}
+          onBackToTreasury={() => setPublicMode(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -930,7 +976,7 @@ export function App() {
               disabled={recoverySaving}
               className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
             >
-              {recoverySaving ? 'Salvando...' : 'Atualizar Senha'}
+              {recoverySaving ? 'Salvando…' : 'Atualizar Senha'}
             </button>
           </div>
         </form>
@@ -948,6 +994,8 @@ export function App() {
               <img
                 src="/logo-santuario.png"
                 alt="Brasão Santuário Senhor do Bonfim"
+                width={56}
+                height={64}
                 className="h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16]"
               />
               <div>
@@ -1065,7 +1113,7 @@ export function App() {
       </a>
       {/* Sidebar Fixa Desktop (Recolher / Estender e deslocamento em tela cheia da Assembleia) */}
       <aside
-        className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-all duration-300 ${
+        className={`no-print hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex flex-col justify-between border-r border-[#742010] bg-[#9e321c] text-white transition-[width,transform,opacity] duration-300 ${
           sidebarCollapsed ? 'w-20' : 'w-64'
         } ${
           isPresentationFullscreen
@@ -1087,6 +1135,8 @@ export function App() {
                 <img
                   src="/logo-santuario.png"
                   alt="Brasão Santuário Senhor do Bonfim"
+                  width={40}
+                  height={48}
                   className={`${
                     sidebarCollapsed ? 'h-11 w-10' : 'h-12 w-10'
                   } shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm`}
@@ -1097,7 +1147,7 @@ export function App() {
                       {snapshot.campanha.paroquiaNome}
                     </span>
                     {snapshot.campanha.subtituloLocal && (
-                      <div className="mt-0.5 truncate text-[10px] tracking-wider text-amber-100/90 uppercase">
+                      <div className="mt-0.5 truncate text-[11px] tracking-wider text-amber-100/90 uppercase">
                         {snapshot.campanha.subtituloLocal}
                       </div>
                     )}
@@ -1205,7 +1255,7 @@ export function App() {
                   <div className="truncate font-semibold text-white">
                     {currentProfile.email}
                   </div>
-                  <div className="text-[10px] font-semibold tracking-wide text-[#f2cb16] uppercase">
+                  <div className="text-[11px] font-semibold tracking-wide text-[#f2cb16] uppercase">
                     {isSuperadmin
                       ? 'Administrador'
                       : currentProfile.role === 'leitor'
@@ -1238,6 +1288,8 @@ export function App() {
             <img
               src="/logo-santuario.png"
               alt="Brasão Santuário Senhor do Bonfim"
+              width={36}
+              height={40}
               className="h-10 w-9 shrink-0 rounded-lg bg-white p-0.5 object-contain ring-1 ring-[#f2cb16]"
             />
             <div className="min-w-0">
@@ -1390,10 +1442,10 @@ export function App() {
 
           {loading ? (
             <div className="rounded-xl border border-[#eadfd3] bg-white p-8 text-center text-sm text-[#6b4c43]">
-              Carregando dados da tesouraria...
+              Carregando dados da tesouraria…
             </div>
           ) : (
-            <>
+            <Suspense fallback={<TabFallback />}>
               {activeTab === 'resumo' && (
                 <PainelResumo
                   campanha={snapshot.campanha}
@@ -1402,7 +1454,10 @@ export function App() {
                   onUpdateMeta={(novaMeta) => handleUpdateConfig({ metaValor: novaMeta })}
                   onUpdateCampanha={handleUpdateConfig}
                   onExportWorkbook={() => {
-                    void exportWorkbook(snapshot, carnesComputados, resumo)
+                    void import('./utils/excelIO')
+                      .then(({ exportWorkbook }) =>
+                        exportWorkbook(snapshot, carnesComputados, resumo),
+                      )
                       .then(() =>
                         notify('Planilha oficial (.xlsx) gerada com sucesso!', 'success'),
                       )
@@ -1507,7 +1562,7 @@ export function App() {
                   onNotify={notify}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </div>
       </main>
@@ -1538,7 +1593,7 @@ export function App() {
                     setMobileMoreOpen(false);
                     setActiveTab(item.id);
                   }}
-                  className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-semibold ${
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold ${
                     active ? 'text-[#9e321c]' : 'text-[#6b4c43]'
                   }`}
                 >
@@ -1557,7 +1612,7 @@ export function App() {
               type="button"
               onClick={() => setMobileMoreOpen((v) => !v)}
               aria-expanded={mobileMoreOpen}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-semibold ${
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-semibold ${
                 mobileMoreOpen || mobileMoreTabs.some((t) => t.id === activeTab)
                   ? 'text-[#9e321c]'
                   : 'text-[#6b4c43]'

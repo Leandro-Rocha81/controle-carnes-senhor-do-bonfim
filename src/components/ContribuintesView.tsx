@@ -27,6 +27,7 @@ import {
   todayISO,
 } from '../utils/formatters';
 import { StatusBadge } from './StatusBadge';
+import { PageHeader } from './PageHeader';
 
 interface ContribuintesViewProps {
   campanha: Campanha;
@@ -102,6 +103,21 @@ export function ContribuintesView({
       setDeleting(false);
     }
   };
+
+  useEffect(() => {
+    if (!editing && !deletingTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (deletingTarget && !deleting) {
+          setDeletingTarget(null);
+        } else if (editing && !saving) {
+          setEditing(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editing, deletingTarget, deleting, saving]);
 
   useEffect(() => {
     if (!selectedCarneId || !carnesDisponiveis.some((c) => c.id === selectedCarneId)) {
@@ -265,41 +281,40 @@ export function ContribuintesView({
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold text-[#742010]">
-            Contribuintes — Cadastro e Visão Geral
-          </h1>
-          <p className="text-xs text-[#6b4c43]">
-            Cadastre novos fiéis nos carnês disponíveis, consulte contatos completos e acompanhe
-            a situação cadastral da comunidade.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={cadastrados.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            Exportar Lista (.CSV)
-          </button>
-
-          {!readOnly && (
+      <PageHeader
+        eyebrow="Cadastro e Contato"
+        title="Contribuintes"
+        badge={
+          <span className="rounded-full border border-[#eadfd3] bg-[#faf6f0] px-2.5 py-0.5 text-[11px] font-semibold text-[#742010] tabular-nums">
+            {stats.totalCadastrados} / {carnes.length}
+          </span>
+        }
+        subtitle="Cadastre novos fiéis nos carnês disponíveis, consulte contatos completos e acompanhe a situação cadastral da comunidade."
+        actions={
+          <>
             <button
               type="button"
-              onClick={() => setShowCreateForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+              onClick={handleExportCsv}
+              disabled={cadastrados.length === 0}
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50"
             >
-              <UserPlus className="h-4 w-4" />
-              {showCreateForm ? 'Ocultar formulário' : 'Novo Contribuinte'}
+              <Download className="h-4 w-4" />
+              Exportar Lista (.CSV)
             </button>
-          )}
-        </div>
-      </div>
+
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setShowCreateForm((v) => !v)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+              >
+                <UserPlus className="h-4 w-4" />
+                {showCreateForm ? 'Ocultar formulário' : 'Novo Contribuinte'}
+              </button>
+            )}
+          </>
+        }
+      />
 
       {/* Cards de resumo dos contribuintes */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -488,7 +503,7 @@ export function ContribuintesView({
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              {saving ? 'Salvando...' : 'Salvar Cadastro'}
+              {saving ? 'Salvando…' : 'Salvar Cadastro'}
             </button>
             <button
               type="button"
@@ -511,7 +526,7 @@ export function ContribuintesView({
               type="text"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar contribuinte por nome, telefone, nº do carnê ou observação..."
+              placeholder="Buscar contribuinte por nome, telefone, nº do carnê ou observação…"
               className="w-full rounded-lg border border-[#d6c5b3] py-2 pr-3 pl-9 text-sm focus:border-[#9e321c] focus:outline-none"
             />
           </div>
@@ -546,10 +561,10 @@ export function ContribuintesView({
           </div>
         </div>
 
-        {/* Mobile Cards (< 768px) */}
-        <div className="space-y-3 md:hidden">
+        {/* Cartões Mobile e Tablet Retrato (< 1024px) */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
           {filtrados.length === 0 ? (
-            <div className="rounded-lg border border-[#eadfd3] px-4 py-8 text-center text-xs text-[#6b4c43]">
+            <div className="col-span-full rounded-lg border border-[#eadfd3] px-4 py-8 text-center text-xs text-[#6b4c43]">
               Nenhum contribuinte encontrado para os filtros aplicados.
             </div>
           ) : (
@@ -617,7 +632,7 @@ export function ContribuintesView({
                       <button
                         type="button"
                         onClick={() => openEditModal(c)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#742010]"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-2 text-xs font-medium text-[#742010]"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                         Editar
@@ -625,7 +640,7 @@ export function ContribuintesView({
                       <button
                         type="button"
                         onClick={() => onOpenBaixa(c.id)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-2.5 py-1.5 text-xs font-semibold text-white"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-lg bg-[#9e321c] px-2.5 py-2 text-xs font-semibold text-white"
                       >
                         + Baixa
                       </button>
@@ -633,7 +648,7 @@ export function ContribuintesView({
                         <button
                           type="button"
                           onClick={() => setDeletingTarget(c)}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800"
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-800"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Excluir
@@ -647,8 +662,8 @@ export function ContribuintesView({
           )}
         </div>
 
-        {/* Tabela Tablet/Desktop */}
-        <div className="hidden overflow-x-auto rounded-lg border border-[#eadfd3] md:block">
+        {/* Tabela Desktop (>= 1024px) */}
+        <div className="hidden overflow-x-auto rounded-lg border border-[#eadfd3] lg:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43]">
@@ -723,7 +738,7 @@ export function ContribuintesView({
                             <div className="font-semibold text-[#742010]">
                               {formatCurrency(c.valorSugerido)}
                             </div>
-                            <div className="text-[10px] text-[#6b4c43]">
+                            <div className="text-[11px] text-[#6b4c43]">
                               Prev: {formatCurrency(c.previsao12x)}
                             </div>
                           </div>
@@ -738,7 +753,7 @@ export function ContribuintesView({
                         <div className="font-semibold text-[#2b1410]">
                           {c.parcelasPagas}/{campanha.totalParcelas} parc.
                         </div>
-                        <div className="text-[10px] text-[#9e321c]">
+                        <div className="text-[11px] text-[#9e321c]">
                           {formatCurrency(c.totalPago)}
                         </div>
                       </td>
@@ -798,7 +813,7 @@ export function ContribuintesView({
           onClick={() => setEditing(null)}
         >
           <div
-            className="overscroll-contain max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
+            className="anim-sheet-up sm:anim-modal-in overscroll-contain max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
@@ -907,7 +922,7 @@ export function ContribuintesView({
                   disabled={saving}
                   className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                 >
-                  {saving ? 'Salvando...' : 'Salvar Alterações'}
+                  {saving ? 'Salvando…' : 'Salvar Alterações'}
                 </button>
               </div>
             </form>
@@ -923,7 +938,7 @@ export function ContribuintesView({
           onClick={() => !deleting && setDeletingTarget(null)}
         >
           <div
-            className="overscroll-contain max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
+            className="anim-sheet-up sm:anim-modal-in overscroll-contain max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between bg-rose-700 px-5 py-4 text-white">
@@ -962,7 +977,7 @@ export function ContribuintesView({
                       className="w-full rounded-lg bg-rose-700 px-3 py-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
                     >
                       {deleting
-                        ? 'Excluindo...'
+                        ? 'Excluindo…'
                         : 'Excluir contribuinte e apagar também os pagamentos deste carnê'}
                     </button>
                     <button
@@ -996,7 +1011,7 @@ export function ContribuintesView({
                       onClick={() => void handleConfirmDelete(false)}
                       className="rounded-lg bg-rose-700 px-4 py-2 font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
                     >
-                      {deleting ? 'Excluindo...' : 'Confirmar exclusão'}
+                      {deleting ? 'Excluindo…' : 'Confirmar exclusão'}
                     </button>
                   </div>
                 </div>

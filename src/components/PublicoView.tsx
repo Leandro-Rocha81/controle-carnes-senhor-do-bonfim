@@ -55,6 +55,8 @@ export function PublicoView({
               <img
                 src="/logo-santuario.png"
                 alt="Brasão Santuário Senhor do Bonfim"
+                width={64}
+                height={80}
                 className="h-20 w-16 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
               />
               <div>
@@ -177,7 +179,7 @@ export function PublicoView({
                     className="flex h-36 flex-col items-center justify-end gap-1"
                     title={`${item.label}: ${item.qtdPagas} pagas (${formatCurrency(item.valorArrecadado)})`}
                   >
-                    <span className="tabular-nums text-[10px] text-[#6b4c43]">
+                    <span className="tabular-nums text-[11px] text-[#6b4c43]">
                       {item.qtdPagas > 0 ? item.qtdPagas : ''}
                     </span>
                     <div className="flex w-full flex-1 items-end">

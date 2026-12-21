@@ -14,14 +14,10 @@ import {
   CarneComputado,
   ResumoGeralComputado,
 } from '../types/domain';
-import { ImportedExcelPayload } from '../services/repository';
-import {
-  ExcelLayoutError,
-  exportWorkbook,
-  parseWorkbookImport,
-} from '../utils/excelIO';
+import type { ImportedExcelPayload } from '../services/repository';
 import { formatCurrency } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PageHeader } from './PageHeader';
 
 interface AdministracaoViewProps {
   snapshot: AppStateSnapshot;
@@ -63,7 +59,10 @@ export function AdministracaoView({
     setImportMsg('');
     if (!file) return;
     try {
-      const buf = await file.arrayBuffer();
+      const [{ parseWorkbookImport }, buf] = await Promise.all([
+        import('../utils/excelIO'),
+        file.arrayBuffer(),
+      ]);
       const parsed = parseWorkbookImport(buf, file.name);
       setImportPreview(parsed);
       setImportFileName(file.name);
@@ -73,7 +72,7 @@ export function AdministracaoView({
       );
     } catch (err) {
       const msg =
-        err instanceof ExcelLayoutError || err instanceof Error
+        err instanceof Error
           ? err.message
           : 'Não foi possível ler a planilha .xlsx.';
       setImportErr(msg);
@@ -106,6 +105,7 @@ export function AdministracaoView({
   const handleExportOfficial = async () => {
     setExporting(true);
     try {
+      const { exportWorkbook } = await import('../utils/excelIO');
       await exportWorkbook(snapshot, carnesComputados, resumo);
       onNotify?.('Planilha oficial (.xlsx) gerada e baixada com sucesso!', 'success');
     } catch (err) {
@@ -121,14 +121,22 @@ export function AdministracaoView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-[#9e321c]">
-          Planilha Excel Oficial & Supabase
-        </h1>
-        <p className="text-xs text-slate-500">
-          Importação e exportação fiéis ao modelo oficial v4, status da conexão em nuvem e histórico de auditoria
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Backup e Auditoria"
+        title="Planilha Excel Oficial & Supabase"
+        badge={
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              isSupabaseMode
+                ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border border-amber-200 bg-[#fdf6dc] text-[#742010]'
+            }`}
+          >
+            {isSupabaseMode ? 'Supabase Conectado' : 'Modo Local'}
+          </span>
+        }
+        subtitle="Importação e exportação fiéis ao modelo oficial v4, status da conexão em nuvem e histórico de auditoria"
+      />
 
       {/* Bloco 1: Importar / Exportar Planilha Excel */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -137,18 +145,18 @@ export function AdministracaoView({
             <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
             Importar planilha Excel (.xlsx)
           </div>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-[#6b4c43]">
             Aceita exclusivamente o layout oficial v4 (4 abas:{' '}
             <code>1_Resumo_Geral</code>, <code>2_Controle_Carnes</code>,{' '}
             <code>3_Lancamentos_Carnes</code> e <code>4_Extra_Carne</code>). Planilhas com estrutura diferente serão recusadas automaticamente.
           </p>
 
-          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center hover:border-[#9e321c]">
-            <Upload className="h-6 w-6 text-slate-500" />
-            <span className="mt-2 text-sm font-medium text-slate-700">
+          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#d6c5b3] bg-[#faf6f0] px-4 py-6 text-center hover:border-[#9e321c]">
+            <Upload className="h-6 w-6 text-[#6b4c43]" />
+            <span className="mt-2 text-sm font-medium text-[#4a2b24]">
               {importFileName || 'Clique para selecionar um arquivo .xlsx oficial'}
             </span>
-            <span className="mt-1 text-xs text-slate-400">
+            <span className="mt-1 text-xs text-[#8a6d63]">
               O sistema valida abas e colunas antes de permitir a importação
             </span>
             <input
@@ -178,11 +186,11 @@ export function AdministracaoView({
           )}
 
           {importPreview && (
-            <div className="mt-4 space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
+            <div className="mt-4 space-y-3 rounded-lg border border-[#eadfd3] bg-[#faf6f0] p-4 text-xs">
               <div className="font-semibold text-[#9e321c]">
                 Pré-visualização da importação:
               </div>
-              <ul className="space-y-1 text-slate-700">
+              <ul className="space-y-1 text-[#4a2b24]">
                 {importPreview.metaValor && (
                   <li>
                     Meta detectada: <strong>{formatCurrency(importPreview.metaValor)}</strong>
@@ -230,7 +238,7 @@ export function AdministracaoView({
                     setImportPreview(null);
                     setImportFileName('');
                   }}
-                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium"
+                  className="rounded-md border border-[#d6c5b3] bg-white px-3 py-1.5 font-medium"
                 >
                   Cancelar
                 </button>
@@ -240,7 +248,7 @@ export function AdministracaoView({
                   onClick={handleConfirmImport}
                   className="rounded-md bg-[#9e321c] px-3 py-1.5 font-semibold text-white disabled:opacity-50"
                 >
-                  {importing ? 'Importando...' : 'Confirmar importação'}
+                  {importing ? 'Importando…' : 'Confirmar importação'}
                 </button>
               </div>
             </div>
@@ -254,7 +262,7 @@ export function AdministracaoView({
               <Download className="h-5 w-5 text-[#b54128]" />
               Exportar backup e prestação de contas
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#6b4c43]">
               Gera uma planilha <code>.xlsx</code> seguindo fielmente o layout, cores, fórmulas dinâmicas, listas suspensas e gráficos do modelo oficial v4.
             </p>
             <button
@@ -264,11 +272,11 @@ export function AdministracaoView({
               className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19] disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
-              {exporting ? 'Gerando planilha v4...' : 'Baixar planilha Excel (.xlsx)'}
+              {exporting ? 'Gerando planilha v4…' : 'Baixar planilha Excel (.xlsx)'}
             </button>
           </div>
 
-          <div className="border-t border-slate-200 pt-4">
+          <div className="border-t border-[#eadfd3] pt-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#9e321c]">
                 <Database className="h-4 w-4 text-[#9e321c]" />
@@ -286,11 +294,11 @@ export function AdministracaoView({
             </div>
 
             {isSupabaseMode ? (
-              <p className="mt-2 text-xs text-slate-600">
+              <p className="mt-2 text-xs text-[#6b4c43]">
                 Todas as alterações estão sendo gravadas em tempo real no banco PostgreSQL do Supabase com autenticação e RLS ativos.
               </p>
             ) : (
-              <div className="mt-2 space-y-2 text-xs text-slate-600">
+              <div className="mt-2 space-y-2 text-xs text-[#6b4c43]">
                 <p>
                   Enquanto as chaves <code>VITE_SUPABASE_URL</code> e{' '}
                   <code>VITE_SUPABASE_ANON_KEY</code> não estiverem no arquivo{' '}
@@ -302,7 +310,7 @@ export function AdministracaoView({
                   <button
                     type="button"
                     onClick={onLoadDemo}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#d6c5b3] bg-[#faf6f0] px-2.5 py-1.5 font-medium text-[#4a2b24] hover:bg-[#f5efe6]"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                     Carregar dados de exemplo
@@ -328,19 +336,24 @@ export function AdministracaoView({
           <History className="h-4 w-4" />
           Registro de auditoria recente
         </div>
-        <div className="mt-3 max-h-60 divide-y divide-slate-100 overflow-y-auto text-xs">
+        <div className="mt-3 max-h-60 divide-y divide-[#f2eae0] overflow-y-auto text-xs">
           {auditLogs.length === 0 ? (
-            <p className="py-4 text-slate-500">Nenhuma atividade registrada ainda.</p>
+            <p className="py-4 text-[#6b4c43]">Nenhuma atividade registrada ainda.</p>
           ) : (
             auditLogs.map((log) => (
-              <div key={log.id} className="flex items-center justify-between py-2">
-                <div>
-                  <span className="font-medium text-slate-800">{log.resumo}</span>
+              <div
+                key={log.id}
+                className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              >
+                <div className="min-w-0">
+                  <span className="font-medium text-[#2b1410]">{log.resumo}</span>
                   {log.actorEmail && (
-                    <span className="ml-2 text-slate-400">({log.actorEmail})</span>
+                    <span className="mt-0.5 block break-all text-[11px] text-[#8a6d63] sm:mt-0 sm:ml-2 sm:inline sm:break-normal">
+                      ({log.actorEmail})
+                    </span>
                   )}
                 </div>
-                <span className="tabular-nums text-slate-400">
+                <span className="tabular-nums shrink-0 text-[11px] text-[#8a6d63]">
                   {new Date(log.createdAt).toLocaleString('pt-BR')}
                 </span>
               </div>

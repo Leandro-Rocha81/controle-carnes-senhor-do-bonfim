@@ -74,6 +74,8 @@ export function MaintenancePage({
             <img
               src="/logo-santuario.png"
               alt="Brasão Santuário Senhor do Bonfim"
+              width={56}
+              height={64}
               className="h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
             />
             <div className="min-w-0">

@@ -42,7 +42,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
@@ -51,7 +51,7 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+        className="anim-sheet-up sm:anim-modal-in w-full max-w-md overflow-hidden rounded-t-2xl sm:rounded-2xl border border-[#eadfd3] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="h-1.5 w-full bg-[#f2cb16]" />
@@ -97,7 +97,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onCancel}
               disabled={loading}
-              className="w-full rounded-lg border border-[#d6c5b3] bg-white px-4 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50 sm:w-auto"
+              className="min-h-[44px] sm:min-h-[38px] w-full rounded-lg border border-[#d6c5b3] bg-white px-4 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50 sm:w-auto"
             >
               {cancelLabel}
             </button>
@@ -105,13 +105,13 @@ export function ConfirmDialog({
               type="button"
               onClick={() => void onConfirm()}
               disabled={loading}
-              className={`w-full rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:w-auto ${
+              className={`min-h-[44px] sm:min-h-[38px] w-full rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:w-auto ${
                 isDanger
                   ? 'bg-rose-700 hover:bg-rose-800'
                   : 'bg-[#9e321c] hover:bg-[#742010]'
               }`}
             >
-              {loading ? 'Processando...' : confirmLabel}
+              {loading ? 'Processando…' : confirmLabel}
             </button>
           </div>
         </div>

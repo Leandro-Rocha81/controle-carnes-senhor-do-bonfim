@@ -108,7 +108,7 @@ export function LancamentosView({
             <h1 className="text-xl font-bold text-[#9e321c]">
               Diário de Lançamentos dos Carnês
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#6b4c43]">
               Pagamentos de parcelas (01 a 12) vinculados aos carnês da campanha
             </p>
           </div>
@@ -127,25 +127,25 @@ export function LancamentosView({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Total Carnês</div>
+          <div className="text-xs text-[#6b4c43]">Total Carnês</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-[#9e321c]">
             {formatCurrency(totals.total)}
           </div>
         </div>
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Total Pix (Carnês)</div>
+          <div className="text-xs text-[#6b4c43]">Total Pix (Carnês)</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-[#b54128]">
             {formatCurrency(totals.pix)}
           </div>
         </div>
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Total Dinheiro (Carnês)</div>
+          <div className="text-xs text-[#6b4c43]">Total Dinheiro (Carnês)</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-emerald-800">
             {formatCurrency(totals.dinheiro)}
           </div>
         </div>
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Dinheiro a conferir</div>
+          <div className="text-xs text-[#6b4c43]">Dinheiro a conferir</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-amber-700">
             {formatCurrency(totals.pendenteDinheiro)}
           </div>
@@ -154,13 +154,13 @@ export function LancamentosView({
 
       <div className="flex flex-col gap-3 rounded-xl border border-[#eadfd3] bg-white p-4 lg:flex-row lg:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#8a6d63]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por carnê, contribuinte, comprovante Pix ou recebedor..."
-            className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#9e321c] focus:outline-none"
+            placeholder="Buscar por carnê, contribuinte, comprovante Pix ou recebedor…"
+            className="w-full rounded-lg border border-[#d6c5b3] py-2 pl-9 pr-3 text-sm focus:border-[#9e321c] focus:outline-none"
           />
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center">
@@ -168,7 +168,7 @@ export function LancamentosView({
             value={formaFilter}
             onChange={(e) => setFormaFilter(e.target.value as 'todas' | 'Pix' | 'Dinheiro')}
             aria-label="Filtrar por forma de repasse"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
           >
             <option value="todas">Pix e Dinheiro</option>
             <option value="Pix">Somente Pix</option>
@@ -178,7 +178,7 @@ export function LancamentosView({
             value={conferenciaFilter}
             onChange={(e) => setConferenciaFilter(e.target.value as 'todos' | 'pendentes')}
             aria-label="Filtrar por status de conferência"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
           >
             <option value="todos">Todos os status de caixa</option>
             <option value="pendentes">Pendentes de conferência</option>
@@ -189,7 +189,7 @@ export function LancamentosView({
       {/* Cartões Responsivos para Celular e Tablet (<1024px) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
         {filtered.length === 0 ? (
-          <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-sm text-slate-500">
+          <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-sm text-[#6b4c43]">
             Nenhum lançamento encontrado.
           </div>
         ) : (
@@ -203,10 +203,10 @@ export function LancamentosView({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="tabular-nums font-semibold text-slate-500">
+                      <span className="tabular-nums font-semibold text-[#6b4c43]">
                         {formatSeqId(l.codigoSequencial)}
                       </span>
-                      <span className="text-slate-300">·</span>
+                      <span className="text-[#c7b3a1]">·</span>
                       <span className="tabular-nums font-bold text-[#9e321c]">
                         Carnê {formatCarneNumber(l.numeroCarne)}
                       </span>
@@ -214,9 +214,9 @@ export function LancamentosView({
                         Parc. {String(l.numeroParcela).padStart(2, '0')}
                       </span>
                     </div>
-                    <div className="mt-1 truncate text-sm font-semibold text-slate-800">
+                    <div className="mt-1 truncate text-sm font-semibold text-[#2b1410]">
                       {carne?.contribuinteNome || (
-                        <span className="font-normal italic text-slate-400">Sem nome</span>
+                        <span className="font-normal italic text-[#8a6d63]">Sem nome</span>
                       )}
                     </div>
                   </div>
@@ -224,13 +224,13 @@ export function LancamentosView({
                     <div className="tabular-nums text-base font-bold text-[#9e321c]">
                       {formatCurrency(l.valorPago)}
                     </div>
-                    <div className="tabular-nums text-[11px] text-slate-500">
+                    <div className="tabular-nums text-[11px] text-[#6b4c43]">
                       {formatDateBR(l.dataPagamento)}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#6b4c43]">
                   <span
                     className={`inline-flex rounded-md px-2 py-0.5 font-medium ${
                       l.formaRepasse === 'Pix'
@@ -242,7 +242,7 @@ export function LancamentosView({
                   </span>
                   <span>Por: {l.recebidoPor || '—'}</span>
                   {l.comprovantePixId && (
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-[#8a6d63]">
                       ID: {l.comprovantePixId}
                     </span>
                   )}
@@ -258,7 +258,7 @@ export function LancamentosView({
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                <div className="flex items-center justify-between gap-2 border-t border-[#f2eae0] pt-2.5">
                   <button
                     type="button"
                     disabled={readOnly}
@@ -320,7 +320,7 @@ export function LancamentosView({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#faf6f0] text-xs font-semibold text-slate-600">
+              <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-xs font-semibold text-[#6b4c43]">
                 <th className="px-3 py-2.5">ID</th>
                 <th className="px-3 py-2.5">Data</th>
                 <th className="px-3 py-2.5">Carnê</th>
@@ -333,10 +333,10 @@ export function LancamentosView({
                 {!readOnly && <th className="px-3 py-2.5 text-right">Ações</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#f2eae0]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-sm text-[#6b4c43]">
                     Nenhum lançamento encontrado.
                   </td>
                 </tr>
@@ -344,19 +344,19 @@ export function LancamentosView({
                 filtered.map((l) => {
                   const carne = carneById.get(l.carneId);
                   return (
-                    <tr key={l.id} className="hover:bg-slate-50">
-                      <td className="tabular-nums px-3 py-2.5 font-medium text-slate-500">
+                    <tr key={l.id} className="hover:bg-[#faf6f0]">
+                      <td className="tabular-nums px-3 py-2.5 font-medium text-[#6b4c43]">
                         {formatSeqId(l.codigoSequencial)}
                       </td>
-                      <td className="tabular-nums px-3 py-2.5 text-slate-700">
+                      <td className="tabular-nums px-3 py-2.5 text-[#4a2b24]">
                         {formatDateBR(l.dataPagamento)}
                       </td>
                       <td className="tabular-nums px-3 py-2.5 font-semibold text-[#9e321c]">
                         {formatCarneNumber(l.numeroCarne)}
                       </td>
-                      <td className="px-3 py-2.5 text-slate-800">
+                      <td className="px-3 py-2.5 text-[#2b1410]">
                         {carne?.contribuinteNome || (
-                          <span className="italic text-slate-400">Sem nome</span>
+                          <span className="italic text-[#8a6d63]">Sem nome</span>
                         )}
                       </td>
                       <td className="tabular-nums px-3 py-2.5 text-center font-medium">
@@ -376,10 +376,10 @@ export function LancamentosView({
                           {l.formaRepasse}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-xs text-slate-600">
+                      <td className="px-3 py-2.5 text-xs text-[#6b4c43]">
                         <div>{l.recebidoPor || '—'}</div>
                         {l.comprovantePixId && (
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-[#8a6d63]">
                             ID: {l.comprovantePixId}
                           </div>
                         )}
@@ -427,7 +427,7 @@ export function LancamentosView({
                               <button
                                 type="button"
                                 onClick={() => onEdit(l.id)}
-                                className="rounded-md p-1.5 text-slate-500 hover:bg-[#fdf6dc] hover:text-[#742010]"
+                                className="rounded-md p-1.5 text-[#6b4c43] hover:bg-[#fdf6dc] hover:text-[#742010]"
                                 title="Alterar valor da parcela"
                                 aria-label="Alterar valor da parcela"
                               >
@@ -437,7 +437,7 @@ export function LancamentosView({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteItem(l)}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                              className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
                               title="Estornar lançamento"
                               aria-label="Estornar lançamento"
                             >

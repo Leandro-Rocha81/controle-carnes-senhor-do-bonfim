@@ -1,16 +1,47 @@
 import {
   CANAIS_EXTRA,
+  CATEGORIAS_DESPESA,
   Campanha,
   Carne,
   CarneComputado,
+  CategoriaDespesa,
+  DespesaCategoriaStat,
   DespesaObra,
   FAIXAS_SUGERIDAS,
+  FluxoCaixaMes,
   IngressoExtra,
   LancamentoCarne,
+  ProjecaoMetaFinanceira,
   ResumoGeralComputado,
+  SaudeCobrancaResumo,
   StatusCategoria,
 } from '../types/domain';
 import { daysBetweenISO, formatCarneNumber, todayISO } from './formatters';
+
+const MESES_CURTOS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function extractMonthKey(isoDate: string): string | null {
+  if (!isoDate || isoDate.length < 7) return null;
+  const key = isoDate.slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(key)) return null;
+  const month = Number(key.slice(5, 7));
+  if (month < 1 || month > 12) return null;
+  return key;
+}
+
+function formatMonthLabel(mesKey: string): string {
+  const year = mesKey.slice(2, 4);
+  const monthIdx = Number(mesKey.slice(5, 7)) - 1;
+  return `${MESES_CURTOS[monthIdx] ?? 'Mês'}/${year}`;
+}
+
+function addMonthsToKey(mesKey: string, delta: number): string {
+  const y = Number(mesKey.slice(0, 4));
+  const m = Number(mesKey.slice(5, 7)) - 1 + delta;
+  const targetYear = y + Math.floor(m / 12);
+  const targetMonth = ((m % 12) + 12) % 12 + 1;
+  return `${targetYear}-${String(targetMonth).padStart(2, '0')}`;
+}
 
 function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -272,6 +303,178 @@ export function computeResumoGeral(
     ...(canalMap.get(canal) ?? { qtd: 0, pix: 0, dinheiro: 0, total: 0 }),
   }));
 
+  // Fluxo de caixa real agrupado por mês do calendário (YYYY-MM)
+  const monthlyMap = new Map<
+    string,
+    { entradasCarnes: number; entradasExtras: number; totalDespesas: number }
+  >();
+  const ensureMonth = (key: string) => {
+    let bucket = monthlyMap.get(key);
+    if (!bucket) {
+      bucket = { entradasCarnes: 0, entradasExtras: 0, totalDespesas: 0 };
+      monthlyMap.set(key, bucket);
+    }
+    return bucket;
+  };
+
+  for (const l of lancamentos) {
+    const key = extractMonthKey(l.dataPagamento);
+    if (key) {
+      const b = ensureMonth(key);
+      b.entradasCarnes = roundMoney(b.entradasCarnes + l.valorPago);
+    }
+  }
+  for (const e of extras) {
+    const key = extractMonthKey(e.dataEntrada);
+    if (key) {
+      const b = ensureMonth(key);
+      b.entradasExtras = roundMoney(b.entradasExtras + e.valor);
+    }
+  }
+  for (const d of despesas) {
+    const key = extractMonthKey(d.dataDespesa);
+    if (key) {
+      const b = ensureMonth(key);
+      b.totalDespesas = roundMoney(b.totalDespesas + d.valor);
+    }
+  }
+
+  let runningBalance = 0;
+  const fluxoCaixaMensal: FluxoCaixaMes[] = Array.from(monthlyMap.keys())
+    .sort()
+    .map((mesKey) => {
+      const b = monthlyMap.get(mesKey)!;
+      const totalEntradas = roundMoney(b.entradasCarnes + b.entradasExtras);
+      const saldoMes = roundMoney(totalEntradas - b.totalDespesas);
+      runningBalance = roundMoney(runningBalance + saldoMes);
+      return {
+        mesKey,
+        label: formatMonthLabel(mesKey),
+        entradasCarnes: b.entradasCarnes,
+        entradasExtras: b.entradasExtras,
+        totalEntradas,
+        totalDespesas: b.totalDespesas,
+        saldoMes,
+        saldoAcumulado: runningBalance,
+      };
+    });
+
+  // DRE resumida de despesas por categoria
+  const despesaCatMap = new Map<CategoriaDespesa, { qtd: number; valor: number }>();
+  for (const cat of CATEGORIAS_DESPESA) {
+    despesaCatMap.set(cat, { qtd: 0, valor: 0 });
+  }
+  for (const d of despesas) {
+    const bucket = despesaCatMap.get(d.categoria) ?? { qtd: 0, valor: 0 };
+    bucket.qtd += 1;
+    bucket.valor = roundMoney(bucket.valor + d.valor);
+    despesaCatMap.set(d.categoria, bucket);
+  }
+  const despesasPorCategoria: DespesaCategoriaStat[] = CATEGORIAS_DESPESA.map((categoria) => {
+    const b = despesaCatMap.get(categoria) ?? { qtd: 0, valor: 0 };
+    return {
+      categoria,
+      qtd: b.qtd,
+      valor: b.valor,
+      percentualDespesas: totalDespesas > 0 ? b.valor / totalDespesas : 0,
+      percentualMeta: metaValor > 0 ? b.valor / metaValor : 0,
+    };
+  });
+
+  // Projeção financeira baseada na média móvel dos últimos até 3 meses com entradas
+  const mesesComEntrada = fluxoCaixaMensal.filter((m) => m.totalEntradas > 0);
+  const janela = mesesComEntrada.slice(-3);
+  const mesesConsiderados = janela.length;
+  const mediaMensal3m =
+    mesesConsiderados > 0
+      ? roundMoney(janela.reduce((acc, m) => acc + m.totalEntradas, 0) / mesesConsiderados)
+      : 0;
+
+  const baseMonthKey =
+    fluxoCaixaMensal.length > 0
+      ? fluxoCaixaMensal[fluxoCaixaMensal.length - 1].mesKey
+      : todayISO().slice(0, 7);
+
+  let mesesEstimadosRestantes: number | null = null;
+  let dataEstimadaConclusao: string | null = null;
+  let ritmoAceleradoMeses: number | null = null;
+
+  if (faltaParaMeta <= 0) {
+    mesesEstimadosRestantes = 0;
+    ritmoAceleradoMeses = 0;
+    const [yr, mo] = baseMonthKey.split('-');
+    dataEstimadaConclusao = `${mo}/${yr}`;
+  } else if (mediaMensal3m > 0) {
+    mesesEstimadosRestantes = Math.ceil(faltaParaMeta / mediaMensal3m);
+    ritmoAceleradoMeses = Math.ceil(faltaParaMeta / (mediaMensal3m * 1.25));
+    const etaKey = addMonthsToKey(baseMonthKey, mesesEstimadosRestantes);
+    const [yr, mo] = etaKey.split('-');
+    dataEstimadaConclusao = `${mo}/${yr}`;
+  }
+
+  let runningProjetado = totalGeralArrecadado;
+  const projecaoProximos3Meses = [1, 2, 3].map((step) => {
+    const mesKey = addMonthsToKey(baseMonthKey, step);
+    runningProjetado = roundMoney(runningProjetado + mediaMensal3m);
+    return {
+      mesKey,
+      label: formatMonthLabel(mesKey),
+      entradaProjetada: mediaMensal3m,
+      acumuladoProjetado: runningProjetado,
+    };
+  });
+
+  const projecaoMeta: ProjecaoMetaFinanceira = {
+    mediaMensal3m,
+    mesesConsiderados,
+    mesesEstimadosRestantes,
+    dataEstimadaConclusao,
+    ritmoAceleradoMeses,
+    projecaoProximos3Meses,
+  };
+
+  // Saúde da carteira e potencial imediato de recuperação
+  let potencialRecuperacaoAtrasados = 0;
+  let potencialQuitacaoFaltando1 = 0;
+  let valorPrevistoCarteiraAtiva = 0;
+  let adimplentesCount = 0;
+
+  for (const c of carnesComputados) {
+    const ativo = Boolean(c.contribuinteNome.trim()) && c.statusCategoria !== 'devolvido';
+    if (!ativo) continue;
+    valorPrevistoCarteiraAtiva = roundMoney(valorPrevistoCarteiraAtiva + c.previsao12x);
+    if (
+      c.statusCategoria === 'quitado' ||
+      c.statusCategoria === 'faltando_1' ||
+      c.statusCategoria === 'parcial'
+    ) {
+      adimplentesCount += 1;
+    }
+    if (c.statusCategoria === 'atrasado') {
+      const restante = c.previsao12x > 0
+        ? Math.max(0, c.previsao12x - c.totalPago)
+        : (c.valorSugerido ?? 0);
+      potencialRecuperacaoAtrasados = roundMoney(potencialRecuperacaoAtrasados + restante);
+    } else if (c.statusCategoria === 'faltando_1') {
+      const valorParcela =
+        c.valorSugerido !== null && c.valorSugerido > 0
+          ? c.valorSugerido
+          : c.parcelasPagas > 0
+            ? c.totalPago / c.parcelasPagas
+            : 0;
+      potencialQuitacaoFaltando1 = roundMoney(potencialQuitacaoFaltando1 + valorParcela);
+    }
+  }
+
+  const saudeCobranca: SaudeCobrancaResumo = {
+    carnesAtrasadosQtd: statusContagem.atrasado,
+    carnesFaltando1Qtd: statusContagem.faltando_1,
+    potencialRecuperacaoAtrasados,
+    potencialQuitacaoFaltando1,
+    valorPrevistoCarteiraAtiva,
+    taxaAdimplencia: carnesEntregues > 0 ? adimplentesCount / carnesEntregues : 0,
+  };
+
   return {
     metaValor,
     faltaParaMeta,
@@ -293,6 +496,10 @@ export function computeResumoGeral(
     extraPorCanal,
     distribuicaoFaixas,
     arrecadacaoPorParcela,
+    fluxoCaixaMensal,
+    despesasPorCategoria,
+    projecaoMeta,
+    saudeCobranca,
   };
 }
 

@@ -174,7 +174,7 @@ export function ExtraCarneView({
           <h1 className="text-xl font-bold text-[#9e321c]">
             {subTab === 'extras' ? 'Ingressos Extra-Carnê' : 'Despesas da Obra'}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#6b4c43]">
             {subTab === 'extras'
               ? 'Entradas fora dos carnês: caixinha, doações ao padre, QR Code, eventos e ofertas avulsas'
               : 'Pagamentos realizados para Energia Solar, Refrigeração e materiais da obra'}
@@ -332,11 +332,11 @@ export function ExtraCarneView({
                       <div className="tabular-nums text-sm font-bold text-rose-700">
                         {formatCurrency(d.valor)}
                       </div>
-                      <div className="text-[11px] text-slate-500">{d.formaPagamento}</div>
+                      <div className="text-[11px] text-[#6b4c43]">{d.formaPagamento}</div>
                     </div>
                   </div>
                   {!readOnly && onDeleteDespesa && (
-                    <div className="flex justify-end border-t border-slate-100 pt-2">
+                    <div className="flex justify-end border-t border-[#f2eae0] pt-2">
                       <button
                         type="button"
                         onClick={() => setConfirmTarget({ kind: 'despesa', item: d })}
@@ -392,7 +392,7 @@ export function ExtraCarneView({
                             <button
                               type="button"
                               onClick={() => setConfirmTarget({ kind: 'despesa', item: d })}
-                              className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                              className="rounded p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
                               aria-label="Remover despesa"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -412,19 +412,19 @@ export function ExtraCarneView({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Total Extra-Carnê</div>
+          <div className="text-xs text-[#6b4c43]">Total Extra-Carnê</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-[#b54128]">
             {formatCurrency(totals.total)}
           </div>
         </div>
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Extra-Carnê (Pix)</div>
+          <div className="text-xs text-[#6b4c43]">Extra-Carnê (Pix)</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-[#9e321c]">
             {formatCurrency(totals.pix)}
           </div>
         </div>
         <div className="rounded-xl border border-[#eadfd3] bg-white p-3.5">
-          <div className="text-xs text-slate-500">Extra-Carnê (Espécie)</div>
+          <div className="text-xs text-[#6b4c43]">Extra-Carnê (Espécie)</div>
           <div className="tabular-nums mt-1 text-lg font-bold text-emerald-800">
             {formatCurrency(totals.dinheiro)}
           </div>
@@ -450,7 +450,7 @@ export function ExtraCarneView({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Data da entrada
             </label>
             <input
@@ -458,18 +458,18 @@ export function ExtraCarneView({
               required
               value={dataEntrada}
               onChange={(e) => setDataEntrada(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Origem / Canal
             </label>
             <select
               value={origemCanal}
               onChange={(e) => setOrigemCanal(e.target.value as CanalExtra)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
             >
               {CANAIS_EXTRA.map((c) => (
                 <option key={c} value={c}>
@@ -480,7 +480,7 @@ export function ExtraCarneView({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Valor (R$)
             </label>
             <input
@@ -491,18 +491,18 @@ export function ExtraCarneView({
               placeholder="0,00"
               value={valor}
               onChange={(e) => setValor(e.target.value)}
-              className="tabular-nums w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="tabular-nums w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Forma de repasse
             </label>
             <select
               value={formaRepasse}
               onChange={(e) => setFormaRepasse(e.target.value as FormaRepasse)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
             >
               <option value="Dinheiro">Dinheiro</option>
               <option value="Pix">Pix</option>
@@ -512,7 +512,7 @@ export function ExtraCarneView({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Doador / Descrição (opcional)
             </label>
             <input
@@ -520,12 +520,12 @@ export function ExtraCarneView({
               placeholder="Ex: Coleta missa das 19h"
               value={doadorDescricao}
               onChange={(e) => setDoadorDescricao(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               Recebido por
             </label>
             <input
@@ -533,12 +533,12 @@ export function ExtraCarneView({
               placeholder="Ex: Pe. João / Tesouraria"
               value={recebidoPor}
               onChange={(e) => setRecebidoPor(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-[#6b4c43]">
               {formaRepasse === 'Pix' ? 'ID Comprovante Pix / Obs.' : 'Observações'}
             </label>
             <input
@@ -550,7 +550,7 @@ export function ExtraCarneView({
                   ? setComprovantePixId(e.target.value)
                   : setObservacoes(e.target.value)
               }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm"
             />
           </div>
         </div>
@@ -561,7 +561,7 @@ export function ExtraCarneView({
               type="file"
               accept="image/*,.pdf"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="w-full max-w-full text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-[#faf6f0] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#742010]"
+              className="w-full max-w-full text-xs text-[#6b4c43] file:mr-3 file:rounded-md file:border-0 file:bg-[#faf6f0] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#742010]"
             />
           </div>
         )}
@@ -573,7 +573,7 @@ export function ExtraCarneView({
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#b54128] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8b2d19] disabled:opacity-50 sm:w-auto"
           >
             <Check className="h-4 w-4" />
-            {submitting ? 'Registrando...' : 'Adicionar ingresso'}
+            {submitting ? 'Registrando…' : 'Adicionar ingresso'}
           </button>
         </div>
       </form>
@@ -589,7 +589,7 @@ export function ExtraCarneView({
               className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
                 canalFilter === 'todos'
                   ? 'bg-[#b54128] text-white'
-                  : 'bg-slate-100 text-slate-700'
+                  : 'bg-[#f5efe6] text-[#4a2b24]'
               }`}
             >
               Todos os canais ({extras.length})
@@ -602,7 +602,7 @@ export function ExtraCarneView({
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
                   canalFilter === canal
                     ? 'bg-[#b54128] text-white'
-                    : 'bg-slate-100 text-slate-700'
+                    : 'bg-[#f5efe6] text-[#4a2b24]'
                 }`}
               >
                 {canal}
@@ -614,7 +614,7 @@ export function ExtraCarneView({
         {/* Cartões Responsivos Entradas Extra (<1024px) */}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
           {filtered.length === 0 ? (
-            <div className="col-span-full rounded-xl border border-slate-100 bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
+            <div className="col-span-full rounded-xl border border-[#f2eae0] bg-[#faf6f0] px-4 py-8 text-center text-sm text-[#6b4c43]">
               Nenhum ingresso extra-carnê registrado neste filtro.
             </div>
           ) : (
@@ -629,15 +629,15 @@ export function ExtraCarneView({
                       <span className="tabular-nums font-bold text-[#b54128]">
                         {formatExtraId(e.codigoSequencial)}
                       </span>
-                      <span className="text-slate-300">·</span>
-                      <span className="tabular-nums text-slate-500">
+                      <span className="text-[#c7b3a1]">·</span>
+                      <span className="tabular-nums text-[#6b4c43]">
                         {formatDateBR(e.dataEntrada)}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-sm font-semibold text-slate-800">
+                    <div className="mt-0.5 text-sm font-semibold text-[#2b1410]">
                       {e.origemCanal}
                     </div>
-                    <div className="text-xs text-slate-600">
+                    <div className="text-xs text-[#6b4c43]">
                       {e.doadorDescricao || 'Sem descrição adicional'}
                     </div>
                   </div>
@@ -658,7 +658,7 @@ export function ExtraCarneView({
                 </div>
 
                 <div className="flex items-center justify-between gap-2 border-t border-[#eadfd3] pt-2 text-xs">
-                  <span className="truncate text-slate-600">
+                  <span className="truncate text-[#6b4c43]">
                     Por: {e.recebidoPor || '—'}
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -690,7 +690,7 @@ export function ExtraCarneView({
                       <button
                         type="button"
                         onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
-                        className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                        className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
                         title="Excluir ingresso"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -706,7 +706,7 @@ export function ExtraCarneView({
         <div className="hidden overflow-x-auto lg:block">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#faf6f0] text-xs font-semibold text-slate-600">
+              <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-xs font-semibold text-[#6b4c43]">
                 <th className="px-3 py-2.5">ID</th>
                 <th className="px-3 py-2.5">Data</th>
                 <th className="px-3 py-2.5">Origem / Canal</th>
@@ -718,26 +718,26 @@ export function ExtraCarneView({
                 {!readOnly && <th className="px-3 py-2.5 text-right">Ações</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#f2eae0]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-[#6b4c43]">
                     Nenhum ingresso extra-carnê registrado neste filtro.
                   </td>
                 </tr>
               ) : (
                 filtered.map((e) => (
-                  <tr key={e.id} className="hover:bg-slate-50">
+                  <tr key={e.id} className="hover:bg-[#faf6f0]">
                     <td className="tabular-nums px-3 py-2.5 font-semibold text-[#b54128]">
                       {formatExtraId(e.codigoSequencial)}
                     </td>
-                    <td className="tabular-nums px-3 py-2.5 text-slate-700">
+                    <td className="tabular-nums px-3 py-2.5 text-[#4a2b24]">
                       {formatDateBR(e.dataEntrada)}
                     </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">
+                    <td className="px-3 py-2.5 font-medium text-[#2b1410]">
                       {e.origemCanal}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">
+                    <td className="px-3 py-2.5 text-[#6b4c43]">
                       {e.doadorDescricao || '—'}
                     </td>
                     <td className="tabular-nums px-3 py-2.5 text-right font-semibold text-[#9e321c]">
@@ -754,7 +754,7 @@ export function ExtraCarneView({
                         {e.formaRepasse}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5 text-xs text-slate-600">
+                    <td className="px-3 py-2.5 text-xs text-[#6b4c43]">
                       {e.recebidoPor || '—'}
                     </td>
                     <td className="px-3 py-2.5">
@@ -788,7 +788,7 @@ export function ExtraCarneView({
                         <button
                           type="button"
                           onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
-                          className="rounded-md p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                          className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
                           title="Excluir ingresso"
                         >
                           <Trash2 className="h-4 w-4" />

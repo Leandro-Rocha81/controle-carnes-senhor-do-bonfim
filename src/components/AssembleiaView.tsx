@@ -8,15 +8,19 @@ import {
   Coins,
   Maximize2,
   Minimize2,
+  Moon,
   Presentation,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   Target,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Campanha,
   CarneComputado,
+  CategoriaDespesa,
   DespesaObra,
   IngressoExtra,
   LancamentoCarne,
@@ -52,6 +56,38 @@ export function AssembleiaView({
   const [donutMode, setDonutMode] = useState<DonutMode>('origem');
   const [hoveredSlice, setHoveredSlice] = useState<number | null>(null);
   const [presentationMode, setPresentationMode] = useState(false);
+  const [projectionDark, setProjectionDark] = useState(false);
+  const [selectedMesKey, setSelectedMesKey] = useState<string | null>(null);
+  const [selectedCategoriaDespesa, setSelectedCategoriaDespesa] =
+    useState<CategoriaDespesa | null>(null);
+
+  const DESPESA_CORES: Record<CategoriaDespesa, string> = {
+    'Energia Solar': '#d6942a',
+    'Ar-Condicionado': '#0f766e',
+    'Material Elétrico': '#9e321c',
+    'Mão de Obra': '#742010',
+    Outros: '#8a6d63',
+  };
+
+  const selectedMesData = useMemo(
+    () => resumo.fluxoCaixaMensal.find((m) => m.mesKey === selectedMesKey) ?? null,
+    [resumo.fluxoCaixaMensal, selectedMesKey],
+  );
+
+  const selectedCatData = useMemo(
+    () =>
+      resumo.despesasPorCategoria.find((d) => d.categoria === selectedCategoriaDespesa) ?? null,
+    [resumo.despesasPorCategoria, selectedCategoriaDespesa],
+  );
+
+  const maxFluxoValor = useMemo(() => {
+    const vals = [
+      ...resumo.fluxoCaixaMensal.flatMap((m) => [m.totalEntradas, m.totalDespesas]),
+      ...resumo.projecaoMeta.projecaoProximos3Meses.map((p) => p.entradaProjetada),
+      1,
+    ];
+    return Math.max(...vals);
+  }, [resumo.fluxoCaixaMensal, resumo.projecaoMeta.projecaoProximos3Meses]);
 
   // Saldo disponível do lote para leitura executiva
   const disponiveisCount = resumo.statusContagem.disponivel;
@@ -322,11 +358,14 @@ export function AssembleiaView({
 
   return (
     <div
-      className={`space-y-6 ${
+      data-projection-dark={projectionDark ? 'true' : undefined}
+      className={`space-y-6 transition-colors duration-200 ${
         presentationMode
-          ? 'min-h-dvh rounded-2xl bg-[#faf6f0] p-4 sm:p-6'
-          : ''
-      }`}
+          ? 'min-h-dvh rounded-2xl p-4 sm:p-6'
+          : projectionDark
+            ? 'rounded-2xl p-4 sm:p-6'
+            : ''
+      } ${!projectionDark && presentationMode ? 'bg-[#faf6f0]' : ''}`}
     >
       {/* Cabeçalho Executivo para Assembleia */}
       <section className="overflow-hidden rounded-2xl border border-[#eadfd3] bg-white shadow-sm">
@@ -337,6 +376,8 @@ export function AssembleiaView({
               <img
                 src="/logo-santuario.png"
                 alt="Brasão Santuário Senhor do Bonfim"
+                width={56}
+                height={64}
                 className="hidden h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm sm:block"
               />
               <div>
@@ -359,8 +400,26 @@ export function AssembleiaView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setProjectionDark((v) => !v)}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-white/30 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                title="Alternar alto contraste para projetor/TV"
+              >
+                {projectionDark ? (
+                  <>
+                    <Sun className="h-4 w-4 text-[#f2cb16]" />
+                    Modo Claro
+                  </>
+                ) : (
+                  <>
+                    <Moon className="h-4 w-4 text-[#f2cb16]" />
+                    Modo Projeção Escuro
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
                 onClick={toggleFullscreen}
-                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f2cb16] px-4 py-2 text-xs font-bold text-[#2b1410] transition hover:bg-[#e5be10]"
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-[#f2cb16] px-4 py-2 text-xs font-bold text-[#2b1410] hover:bg-[#e5be10]"
               >
                 {presentationMode ? (
                   <>
@@ -429,6 +488,42 @@ export function AssembleiaView({
         </div>
       </section>
 
+      {/* Banner de Cross-Filter Ativo */}
+      {(selectedMesData || selectedCatData || selectedParcela !== null) && (
+        <div className="anim-fade-in flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d6942a] bg-[#fdf6dc] px-4 py-2.5 text-xs text-[#742010]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold uppercase tracking-wide">Filtro ativo:</span>
+            {selectedMesData && (
+              <span className="rounded-full bg-[#9e321c] px-2.5 py-0.5 font-semibold text-white">
+                Mês {selectedMesData.label} · Entradas {formatCurrency(selectedMesData.totalEntradas)} · Saldo {formatCurrency(selectedMesData.saldoMes)}
+              </span>
+            )}
+            {selectedCatData && (
+              <span className="rounded-full bg-[#742010] px-2.5 py-0.5 font-semibold text-white">
+                Despesa: {selectedCatData.categoria} ({formatCurrency(selectedCatData.valor)})
+              </span>
+            )}
+            {selectedParcela !== null && (
+              <span className="rounded-full bg-[#d6942a] px-2.5 py-0.5 font-semibold text-[#2b1410]">
+                Parcela {String(selectedParcela).padStart(2, '0')}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedMesKey(null);
+              setSelectedCategoriaDespesa(null);
+              setSelectedParcela(null);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#742010] hover:bg-[#faf6f0]"
+          >
+            <X className="h-3.5 w-3.5" />
+            Limpar filtro
+          </button>
+        </div>
+      )}
+
       {/* 4 KPIs Principais para a Assembleia */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* 1. Carnês vendidos */}
@@ -449,7 +544,7 @@ export function AssembleiaView({
           </div>
           <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#eadfd3]">
             <div
-              className="h-full rounded-full bg-[#9e321c] transition-all duration-300"
+              className="h-full rounded-full bg-[#9e321c] transition-[width] duration-300"
               style={{ width: `${Math.min(100, pctCarnesVendidos * 100)}%` }}
             />
           </div>
@@ -572,14 +667,14 @@ export function AssembleiaView({
 
           <div className="mt-4 flex h-6 w-full overflow-hidden rounded-full bg-[#eadfd3]">
             <div
-              className="flex items-center justify-center bg-[#9e321c] text-[10px] font-bold text-white transition-all duration-500"
+              className="flex items-center justify-center bg-[#9e321c] text-[11px] font-bold text-white transition-[width] duration-500"
               style={{ width: `${pctBarraCarnes}%` }}
               title={`Carnês: ${formatCurrency(metricsFiltradas.totalCarnes)}`}
             >
               {pctBarraCarnes >= 8 ? `${pctBarraCarnes.toFixed(0)}%` : ''}
             </div>
             <div
-              className="flex items-center justify-center bg-[#d6942a] text-[10px] font-bold text-[#2b1410] transition-all duration-500"
+              className="flex items-center justify-center bg-[#d6942a] text-[11px] font-bold text-[#2b1410] transition-[width] duration-500"
               style={{ width: `${pctBarraExtra}%` }}
               title={`Extra-Carnê: ${formatCurrency(metricsFiltradas.totalExtra)}`}
             >
@@ -939,7 +1034,7 @@ export function AssembleiaView({
                         strokeWidth={active ? 22 : 18}
                         strokeDasharray={dashArray}
                         strokeDashoffset={dashOffset}
-                        className="cursor-pointer transition-all duration-300"
+                        className="cursor-pointer transition-[stroke-width] duration-300"
                         onMouseEnter={() => setHoveredSlice(idx)}
                         onMouseLeave={() => setHoveredSlice(null)}
                       />
@@ -948,7 +1043,7 @@ export function AssembleiaView({
                 })()}
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[10px] font-medium text-[#6b4c43]">
+                <span className="text-[11px] font-medium text-[#6b4c43]">
                   {hoveredSlice !== null ? donutSlices[hoveredSlice]?.label : 'Total no filtro'}
                 </span>
                 <span className="tabular-nums text-sm font-bold text-[#742010]">
@@ -1043,7 +1138,7 @@ export function AssembleiaView({
                 { label: 'Quitados (12/12)', val: resumo.statusContagem.quitado, tone: 'bg-emerald-50 text-emerald-900 border-emerald-200' },
                 { label: 'Faltando 1 parcela', val: resumo.statusContagem.faltando_1, tone: 'bg-amber-50 text-amber-900 border-amber-200' },
                 { label: 'Em andamento', val: resumo.statusContagem.parcial, tone: 'bg-[#fdf6dc] text-[#742010] border-[#d6942a]/40' },
-                { label: 'Sem pagamento', val: resumo.statusContagem.sem_pagto, tone: 'bg-slate-50 text-slate-800 border-slate-200' },
+                { label: 'Sem pagamento', val: resumo.statusContagem.sem_pagto, tone: 'bg-[#faf6f0] text-[#2b1410] border-[#eadfd3]' },
                 { label: 'Com atraso (+' + campanha.diasAlertaAtraso + 'd)', val: resumo.statusContagem.atrasado, tone: 'bg-rose-50 text-rose-900 border-rose-200' },
                 { label: 'Disponíveis p/ venda', val: resumo.statusContagem.disponivel, tone: 'bg-[#faf6f0] text-[#9e321c] border-[#eadfd3]' },
               ].map((s) => (
@@ -1113,6 +1208,217 @@ export function AssembleiaView({
                 <strong className="text-emerald-800">{formatCurrency(resumo.saldoLiquido)}</strong>.
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* Fluxo de Caixa Mensal (YYYY-MM) + Projeção + DRE de Despesas por Categoria */}
+      <section className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="rounded-2xl border border-[#eadfd3] bg-white p-5 xl:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[#9e321c]">
+                Fluxo de Caixa Mensal & Projeção (3 Meses)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b4c43]">
+                Entradas reais (Carnês + Extra) vs Despesas por mês do calendário. Clique em um mês para destacar.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-[#6b4c43]">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#9e321c]" />
+                Entradas
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#6b4c43]">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-600" />
+                Despesas
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[#6b4c43]">
+                <span className="h-2.5 w-2.5 rounded-sm border border-dashed border-[#d6942a] bg-[#f2cb16]/40" />
+                Projeção
+              </span>
+            </div>
+          </div>
+
+          {resumo.fluxoCaixaMensal.length === 0 ? (
+            <div className="mt-4 rounded-xl border border-dashed border-[#d6c5b3] bg-[#faf6f0] p-6 text-center text-xs text-[#6b4c43]">
+              Ainda não há lançamentos datados suficientes para traçar o fluxo mensal de caixa.
+            </div>
+          ) : (
+            <div className="mt-5 overflow-x-auto pb-2">
+              <div className="flex min-w-[420px] items-end gap-2 sm:gap-3" style={{ minHeight: 196 }}>
+                {resumo.fluxoCaixaMensal.map((m) => {
+                  const hEnt = m.totalEntradas > 0 ? Math.max(8, (m.totalEntradas / maxFluxoValor) * 100) : 2;
+                  const hDes = m.totalDespesas > 0 ? Math.max(8, (m.totalDespesas / maxFluxoValor) * 100) : 2;
+                  const active = selectedMesKey === m.mesKey;
+                  return (
+                    <button
+                      key={m.mesKey}
+                      type="button"
+                      onClick={() =>
+                        setSelectedMesKey((prev) => (prev === m.mesKey ? null : m.mesKey))
+                      }
+                      className={`flex flex-1 min-w-[48px] flex-col items-center gap-1.5 rounded-xl p-1.5 transition ${
+                        active
+                          ? 'bg-[#fdf6dc] ring-2 ring-[#d6942a]'
+                          : 'hover:bg-[#faf6f0]'
+                      }`}
+                      title={`${m.label}: Entradas ${formatCurrency(m.totalEntradas)} · Despesas ${formatCurrency(m.totalDespesas)} · Acumulado ${formatCurrency(m.saldoAcumulado)}`}
+                    >
+                      <div className="flex h-36 w-full items-end justify-center gap-1">
+                        <div
+                          className="w-3.5 rounded-t-md bg-[#9e321c] sm:w-4"
+                          style={{ height: `${hEnt}%` }}
+                        />
+                        <div
+                          className="w-3.5 rounded-t-md bg-rose-600/85 sm:w-4"
+                          style={{ height: `${hDes}%` }}
+                        />
+                      </div>
+                      <span className="tabular-nums text-[11px] font-semibold text-[#4a2b24]">
+                        {m.label}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {resumo.projecaoMeta.mediaMensal3m > 0 &&
+                  resumo.projecaoMeta.projecaoProximos3Meses.map((p) => {
+                    const hProj = Math.max(
+                      8,
+                      (p.entradaProjetada / maxFluxoValor) * 100,
+                    );
+                    return (
+                      <div
+                        key={p.mesKey}
+                        className="flex flex-1 min-w-[48px] flex-col items-center gap-1.5 rounded-xl p-1.5 opacity-85"
+                        title={`Projeção ${p.label}: ${formatCurrency(p.entradaProjetada)} · Acumulado est. ${formatCurrency(p.acumuladoProjetado)}`}
+                      >
+                        <div className="flex h-36 w-full items-end justify-center">
+                          <div
+                            className="w-5 rounded-t-md border-2 border-dashed border-[#d6942a] bg-[#f2cb16]/35 sm:w-6"
+                            style={{ height: `${hProj}%` }}
+                          />
+                        </div>
+                        <span className="tabular-nums text-[11px] font-medium text-[#6b4c43]">
+                          {p.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3">
+              <div className="text-[11px] font-semibold uppercase text-[#6b4c43]">
+                Média Mensal (3M)
+              </div>
+              <div className="tabular-nums mt-1 text-base font-bold text-[#742010]">
+                {formatCurrency(resumo.projecaoMeta.mediaMensal3m)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3">
+              <div className="text-[11px] font-semibold uppercase text-[#6b4c43]">
+                Previsão da Meta
+              </div>
+              <div className="tabular-nums mt-1 text-base font-bold text-[#9e321c]">
+                {resumo.projecaoMeta.mesesEstimadosRestantes === 0
+                  ? 'Alcançada!'
+                  : resumo.projecaoMeta.mesesEstimadosRestantes !== null
+                    ? `${resumo.projecaoMeta.mesesEstimadosRestantes} mês(es) · ${resumo.projecaoMeta.dataEstimadaConclusao}`
+                    : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3">
+              <div className="text-[11px] font-semibold uppercase text-[#6b4c43]">
+                Ritmo +25%
+              </div>
+              <div className="tabular-nums mt-1 text-base font-bold text-emerald-800">
+                {resumo.projecaoMeta.ritmoAceleradoMeses === 0
+                  ? 'Concluída'
+                  : resumo.projecaoMeta.ritmoAceleradoMeses !== null
+                    ? `${resumo.projecaoMeta.ritmoAceleradoMeses} mês(es)`
+                    : '—'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* DRE Resumida: Despesas por Categoria */}
+        <div className="rounded-2xl border border-[#eadfd3] bg-white p-5 xl:col-span-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[#9e321c]">
+                Despesas da Obra por Categoria
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b4c43]">
+                Execução orçamentária de Energia Solar & Refrigeração
+              </p>
+            </div>
+            <span className="tabular-nums text-xs font-bold text-[#742010]">
+              {formatCurrency(resumo.totalDespesas)}
+            </span>
+          </div>
+
+          <div className="mt-4 flex h-4 w-full overflow-hidden rounded-full bg-[#efe6da]">
+            {resumo.totalDespesas > 0 &&
+              resumo.despesasPorCategoria
+                .filter((d) => d.valor > 0)
+                .map((d) => (
+                  <div
+                    key={d.categoria}
+                    style={{
+                      width: `${d.percentualDespesas * 100}%`,
+                      backgroundColor: DESPESA_CORES[d.categoria],
+                    }}
+                    title={`${d.categoria}: ${formatCurrency(d.valor)} (${formatPercent(d.percentualDespesas)})`}
+                  />
+                ))}
+          </div>
+
+          <div className="mt-4 space-y-2">
+            {resumo.despesasPorCategoria.map((d) => {
+              const active = selectedCategoriaDespesa === d.categoria;
+              return (
+                <button
+                  key={d.categoria}
+                  type="button"
+                  onClick={() =>
+                    setSelectedCategoriaDespesa((prev) =>
+                      prev === d.categoria ? null : d.categoria,
+                    )
+                  }
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                    active
+                      ? 'border-[#d6942a] bg-[#fdf6dc]'
+                      : 'border-[#eadfd3] bg-[#faf6f0]/60 hover:border-[#d6942a]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-sm"
+                      style={{ backgroundColor: DESPESA_CORES[d.categoria] }}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[#2b1410]">
+                        {d.categoria}
+                      </div>
+                      <div className="text-[11px] text-[#6b4c43]">
+                        {d.qtd} lançamento(s) · {formatPercent(d.percentualMeta)} da meta
+                      </div>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <div className="font-bold text-[#742010]">{formatCurrency(d.valor)}</div>
+                    <div className="text-[11px] text-[#6b4c43]">
+                      {formatPercent(d.percentualDespesas)}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

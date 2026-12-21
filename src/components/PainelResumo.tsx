@@ -59,12 +59,12 @@ const STATUS_ROWS: Array<{
   {
     categoria: 'devolvido',
     label: 'Devolvido / Cancelado',
-    dotColor: 'bg-slate-500',
+    dotColor: 'bg-[#faf6f0]0',
   },
   {
     categoria: 'disponivel',
     label: 'Disponível (Não Entregue)',
-    dotColor: 'bg-slate-300',
+    dotColor: 'bg-[#e3d6c8]',
   },
 ];
 
@@ -164,6 +164,8 @@ export function PainelResumo({
               <img
                 src="/logo-santuario.png"
                 alt="Brasão Santuário Senhor do Bonfim"
+                width={56}
+                height={64}
                 className="hidden h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm sm:block"
               />
               <div>
@@ -222,7 +224,7 @@ export function PainelResumo({
         <div className="border-t border-[#eadfd3] bg-[#faf6f0] px-6 py-4">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-medium text-slate-600">Meta do projeto:</span>
+              <span className="text-sm font-medium text-[#6b4c43]">Meta do projeto:</span>
               {editingMeta ? (
                 <div className="flex items-center gap-2">
                   <input
@@ -231,7 +233,7 @@ export function PainelResumo({
                     min="1"
                     value={metaDraft}
                     onChange={(e) => setMetaDraft(e.target.value)}
-                    className="tabular-nums w-36 rounded-md border border-slate-300 px-2.5 py-1 text-sm font-semibold text-[#9e321c]"
+                    className="tabular-nums w-36 rounded-md border border-[#d6c5b3] px-2.5 py-1 text-sm font-semibold text-[#9e321c]"
                   />
                   <button
                     type="button"
@@ -248,7 +250,7 @@ export function PainelResumo({
                       setMetaDraft(String(campanha.metaValor));
                       setEditingMeta(false);
                     }}
-                    className="text-xs text-slate-500 hover:text-slate-700"
+                    className="text-xs text-[#6b4c43] hover:text-[#4a2b24]"
                   >
                     Cancelar
                   </button>
@@ -273,7 +275,7 @@ export function PainelResumo({
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-sm">
-              <span className="text-slate-600">
+              <span className="text-[#6b4c43]">
                 Falta para meta:{' '}
                 <strong className="tabular-nums text-rose-700">
                   {formatCurrency(resumo.faltaParaMeta)}
@@ -285,9 +287,9 @@ export function PainelResumo({
             </div>
           </div>
 
-          <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#efe6da]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#9e321c] via-[#d6942a] to-[#f2cb16] transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-[#9e321c] via-[#d6942a] to-[#f2cb16] transition-[width] duration-500"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -302,7 +304,7 @@ export function PainelResumo({
       {/* 4 KPIs principais + Alerta de caixa pendente */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-[#6b4c43]">
             <span className="text-xs font-medium">Total geral arrecadado</span>
             <Sun className="h-4 w-4 text-[#d6942a]" />
           </div>
@@ -310,25 +312,25 @@ export function PainelResumo({
             {formatCurrency(resumo.totalGeralArrecadado)}
           </p>
           {resumo.totalDespesas > 0 ? (
-            <p className="mt-1 text-xs text-slate-500 tabular-nums">
+            <p className="mt-1 text-xs text-[#6b4c43] tabular-nums">
               Saldo líquido após despesas: {formatCurrency(resumo.saldoLiquido)}
             </p>
           ) : (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#6b4c43]">
               Carnês + ingressos extra-carnê
             </p>
           )}
         </div>
 
         <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-[#6b4c43]">
             <span className="text-xs font-medium">Total em conta (Pix)</span>
             <Landmark className="h-4 w-4 text-[#b54128]" />
           </div>
           <p className="tabular-nums mt-2 text-2xl font-bold text-[#b54128]">
             {formatCurrency(resumo.totalPixGeral)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-[#6b4c43] tabular-nums">
             {resumo.totalGeralArrecadado > 0
               ? `${formatPercent(resumo.totalPixGeral / resumo.totalGeralArrecadado)} do arrecadado`
               : '0,0% do arrecadado'}
@@ -336,7 +338,7 @@ export function PainelResumo({
         </div>
 
         <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-[#6b4c43]">
             <span className="text-xs font-medium">Total em caixa (Dinheiro)</span>
             <Wallet className="h-4 w-4 text-emerald-700" />
           </div>
@@ -349,19 +351,19 @@ export function PainelResumo({
               {formatCurrency(resumo.dinheiroPendenteConferencia)} aguardando conferência
             </p>
           ) : (
-            <p className="mt-1 text-xs text-slate-500">Tudo conferido no caixa</p>
+            <p className="mt-1 text-xs text-[#6b4c43]">Tudo conferido no caixa</p>
           )}
         </div>
 
         <div className="rounded-xl border border-[#eadfd3] bg-white p-4">
-          <div className="flex items-center justify-between text-slate-500">
+          <div className="flex items-center justify-between text-[#6b4c43]">
             <span className="text-xs font-medium">Carnês entregues</span>
             <Users className="h-4 w-4 text-[#9e321c]" />
           </div>
           <p className="tabular-nums mt-2 text-2xl font-bold text-[#9e321c]">
-            {resumo.carnesEntregues} <span className="text-base font-normal text-slate-500">/ {campanha.qtdCarnes}</span>
+            {resumo.carnesEntregues} <span className="text-base font-normal text-[#6b4c43]">/ {campanha.qtdCarnes}</span>
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-1 text-xs text-[#6b4c43] tabular-nums">
             {resumo.statusContagem.atrasado > 0
               ? `${resumo.statusContagem.atrasado} com alerta de atraso (> ${campanha.diasAlertaAtraso}d)`
               : `${resumo.statusContagem.disponivel} disponíveis para entrega`}
@@ -432,7 +434,7 @@ export function PainelResumo({
           <div className="mt-4 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                <tr className="border-b border-[#eadfd3] text-xs font-medium text-[#6b4c43]">
                   <th className="py-2 pr-3">Origem da Entrada</th>
                   <th className="px-3 py-2 text-right">Pix (R$)</th>
                   <th className="px-3 py-2 text-right">Dinheiro (R$)</th>
@@ -440,9 +442,9 @@ export function PainelResumo({
                   <th className="py-2 pl-3 text-right">% Geral</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
+              <tbody className="divide-y divide-[#f2eae0] tabular-nums">
                 <tr>
-                  <td className="py-2.5 pr-3 font-medium text-slate-800">
+                  <td className="py-2.5 pr-3 font-medium text-[#2b1410]">
                     Carnês (001 a {String(campanha.qtdCarnes || 100).padStart(3, '0')})
                   </td>
                   <td className="px-3 py-2.5 text-right">{formatCurrency(resumo.carnesPix)}</td>
@@ -450,7 +452,7 @@ export function PainelResumo({
                   <td className="px-3 py-2.5 text-right font-semibold text-[#9e321c]">
                     {formatCurrency(resumo.carnesTotal)}
                   </td>
-                  <td className="py-2.5 pl-3 text-right text-slate-600">
+                  <td className="py-2.5 pl-3 text-right text-[#6b4c43]">
                     {resumo.totalGeralArrecadado > 0
                       ? formatPercent(resumo.carnesTotal / resumo.totalGeralArrecadado)
                       : '0,0%'}
@@ -471,7 +473,7 @@ export function PainelResumo({
                       : '0,0%'}
                   </td>
                 </tr>
-                <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+                <tr className="border-t-2 border-[#eadfd3] bg-[#faf6f0] font-semibold">
                   <td className="py-2.5 pr-3 text-[#9e321c]">Total Geral</td>
                   <td className="px-3 py-2.5 text-right">{formatCurrency(resumo.totalPixGeral)}</td>
                   <td className="px-3 py-2.5 text-right">{formatCurrency(resumo.totalDinheiroGeral)}</td>
@@ -487,21 +489,21 @@ export function PainelResumo({
           </div>
 
           {/* Barra visual proporcional Origem: Carnês vs Extra-Carnê */}
-          <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+          <div className="mt-5 rounded-lg border border-[#eadfd3] bg-[#faf6f0] p-3.5">
+            <div className="flex items-center justify-between text-xs font-medium text-[#6b4c43]">
               <span>Proporção por origem</span>
               <span className="tabular-nums">
                 Carnês {carnesRatio.toFixed(1).replace('.', ',')}% vs. Extra-Carnê{' '}
                 {extraRatio.toFixed(1).replace('.', ',')}%
               </span>
             </div>
-            <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-[#efe6da]">
               <div
-                className="bg-[#9e321c] transition-all"
+                className="bg-[#9e321c] transition-[width] duration-300"
                 style={{ width: `${carnesRatio}%` }}
               />
               <div
-                className="bg-[#b54128] transition-all"
+                className="bg-[#d6942a] transition-[width] duration-300"
                 style={{ width: `${extraRatio}%` }}
               />
             </div>
@@ -514,9 +516,9 @@ export function PainelResumo({
             <h2 className="text-base font-semibold text-[#9e321c]">
               Status dos {campanha.qtdCarnes} Carnês
             </h2>
-            <span className="text-xs text-slate-500">Toque para filtrar</span>
+            <span className="text-xs text-[#6b4c43]">Toque para filtrar</span>
           </div>
-          <div className="mt-3 divide-y divide-slate-100">
+          <div className="mt-3 divide-y divide-[#f2eae0]">
             {STATUS_ROWS.map((row) => {
               const count = resumo.statusContagem[row.categoria];
               const pct = campanha.qtdCarnes > 0 ? count / campanha.qtdCarnes : 0;
@@ -525,15 +527,15 @@ export function PainelResumo({
                   key={row.categoria}
                   type="button"
                   onClick={() => onNavigateCarnesWithFilter(row.categoria)}
-                  className="flex w-full items-center justify-between py-2 text-left text-sm hover:bg-slate-50"
+                  className="flex w-full items-center justify-between py-2 text-left text-sm hover:bg-[#faf6f0]"
                 >
-                  <span className="flex items-center gap-2 text-slate-700">
+                  <span className="flex items-center gap-2 text-[#4a2b24]">
                     <span className={`h-2.5 w-2.5 rounded-full ${row.dotColor}`} />
                     {row.label}
                   </span>
                   <span className="tabular-nums flex items-center gap-3">
                     <strong className="text-[#9e321c]">{count}</strong>
-                    <span className="w-12 text-right text-xs text-slate-500">
+                    <span className="w-12 text-right text-xs text-[#6b4c43]">
                       {formatPercent(pct)}
                     </span>
                   </span>
@@ -541,6 +543,138 @@ export function PainelResumo({
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* Saúde da Cobrança & Ritmo Mensal / Previsão da Meta */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[#9e321c]">
+                Saúde da Cobrança & Ação Rápida
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b4c43]">
+                Potencial financeiro imediato nos carnês em atenção e reta final
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full border border-[#eadfd3] bg-[#faf6f0] px-2.5 py-1 text-[11px] font-semibold text-[#742010] tabular-nums">
+              Adimplência {formatPercent(resumo.saudeCobranca.taxaAdimplencia)}
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-xl border border-rose-200 bg-rose-50/70 p-3.5">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-rose-800">
+                  Atrasados (&gt;{campanha.diasAlertaAtraso} dias)
+                </div>
+                <div className="tabular-nums mt-1 text-2xl font-bold text-rose-900">
+                  {resumo.saudeCobranca.carnesAtrasadosQtd}
+                </div>
+                <p className="mt-1 text-xs text-rose-800">
+                  Potencial de recuperação:{' '}
+                  <strong className="tabular-nums">
+                    {formatCurrency(resumo.saudeCobranca.potencialRecuperacaoAtrasados)}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateCarnesWithFilter('atrasado')}
+                className="mt-3 min-h-[40px] w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100"
+              >
+                Cobrar atrasados
+              </button>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-xl border border-teal-200 bg-teal-50/70 p-3.5">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-teal-800">
+                  Faltando 1 Parcela (11/12)
+                </div>
+                <div className="tabular-nums mt-1 text-2xl font-bold text-teal-900">
+                  {resumo.saudeCobranca.carnesFaltando1Qtd}
+                </div>
+                <p className="mt-1 text-xs text-teal-800">
+                  Quitação imediata:{' '}
+                  <strong className="tabular-nums">
+                    {formatCurrency(resumo.saudeCobranca.potencialQuitacaoFaltando1)}
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateCarnesWithFilter('faltando_1')}
+                className="mt-3 min-h-[40px] w-full rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+              >
+                Ver carnês na reta final
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between rounded-xl border border-[#eadfd3] bg-white p-4 sm:p-5">
+          <div>
+            <h2 className="text-base font-semibold text-[#9e321c]">
+              Ritmo Mensal & Previsão da Meta
+            </h2>
+            <p className="mt-0.5 text-xs text-[#6b4c43]">
+              Baseada na média móvel dos últimos {resumo.projecaoMeta.mesesConsiderados || 0} mês(es) com entradas reais
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3.5">
+              <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">
+                Média Mensal (3M)
+              </div>
+              <div className="tabular-nums mt-1 text-xl font-bold text-[#742010]">
+                {formatCurrency(resumo.projecaoMeta.mediaMensal3m)}
+              </div>
+              <div className="mt-1 text-xs text-[#6b4c43]">
+                {resumo.projecaoMeta.mesesEstimadosRestantes === 0
+                  ? 'Meta da campanha já atingida!'
+                  : resumo.projecaoMeta.mesesEstimadosRestantes !== null
+                    ? `Previsão: ${resumo.projecaoMeta.mesesEstimadosRestantes} mês(es) (${resumo.projecaoMeta.dataEstimadaConclusao})`
+                    : 'Aguardando lançamentos para projetar'}
+              </div>
+            </div>
+
+            {(() => {
+              const maiorDespesa = resumo.despesasPorCategoria
+                .slice()
+                .sort((a, b) => b.valor - a.valor)[0];
+              return (
+                <div className="rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-3.5">
+                  <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">
+                    Maior Categoria de Despesa
+                  </div>
+                  <div className="mt-1 text-base font-bold text-[#2b1410]">
+                    {maiorDespesa && maiorDespesa.valor > 0
+                      ? maiorDespesa.categoria
+                      : 'Sem despesas'}
+                  </div>
+                  <div className="tabular-nums mt-1 text-xs text-[#6b4c43]">
+                    {maiorDespesa && maiorDespesa.valor > 0
+                      ? `${formatCurrency(maiorDespesa.valor)} (${formatPercent(maiorDespesa.percentualDespesas)} do gasto)`
+                      : 'Nenhum gasto da obra lançado ainda'}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {resumo.projecaoMeta.ritmoAceleradoMeses !== null &&
+            resumo.projecaoMeta.ritmoAceleradoMeses > 0 && (
+              <p className="mt-3 rounded-lg border border-[#d6942a]/35 bg-[#fdf6dc] px-3 py-2 text-xs text-[#742010]">
+                Com ritmo 25% acima da média atual, a meta é concluída em cerca de{' '}
+                <strong className="tabular-nums">
+                  {resumo.projecaoMeta.ritmoAceleradoMeses} mês(es)
+                </strong>
+                .
+              </p>
+            )}
         </div>
       </section>
 
@@ -576,7 +710,7 @@ export function PainelResumo({
           <div className="mt-4 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                <tr className="border-b border-[#eadfd3] text-xs font-medium text-[#6b4c43]">
                   <th className="py-2 pr-2">Origem / Canal</th>
                   <th className="px-2 py-2 text-right">Qtd.</th>
                   <th className="px-2 py-2 text-right">Pix</th>
@@ -584,11 +718,11 @@ export function PainelResumo({
                   <th className="py-2 pl-2 text-right">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
+              <tbody className="divide-y divide-[#f2eae0] tabular-nums">
                 {resumo.extraPorCanal.map((row) => (
                   <tr key={row.canal}>
-                    <td className="py-2 pr-2 font-medium text-slate-700">{row.canal}</td>
-                    <td className="px-2 py-2 text-right text-slate-600">{row.qtd}</td>
+                    <td className="py-2 pr-2 font-medium text-[#4a2b24]">{row.canal}</td>
+                    <td className="px-2 py-2 text-right text-[#6b4c43]">{row.qtd}</td>
                     <td className="px-2 py-2 text-right">{formatCurrency(row.pix)}</td>
                     <td className="px-2 py-2 text-right">{formatCurrency(row.dinheiro)}</td>
                     <td className="py-2 pl-2 text-right font-semibold text-[#b54128]">
@@ -605,7 +739,7 @@ export function PainelResumo({
           <h2 className="text-base font-semibold text-[#9e321c]">
             Distribuição por Faixa de Contribuição (Carnês)
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-[#6b4c43]">
             Calculada pela faixa mensal definida em cada carnê
           </p>
 
@@ -634,7 +768,7 @@ export function PainelResumo({
           <div className="mt-3 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                <tr className="border-b border-[#eadfd3] text-xs font-medium text-[#6b4c43]">
                   <th className="py-2 pr-2">Faixa Sugerida</th>
                   <th className="px-2 py-2 text-right">Carnês</th>
                   <th className="px-2 py-2 text-right">Parc. Pagas</th>
@@ -642,16 +776,16 @@ export function PainelResumo({
                   <th className="py-2 pl-2 text-right">%</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
+              <tbody className="divide-y divide-[#f2eae0] tabular-nums">
                 {resumo.distribuicaoFaixas.map((f) => (
                   <tr key={f.label}>
-                    <td className="py-2 pr-2 font-medium text-slate-700">{f.label}</td>
+                    <td className="py-2 pr-2 font-medium text-[#4a2b24]">{f.label}</td>
                     <td className="px-2 py-2 text-right">{f.carnesEscolhidos}</td>
                     <td className="px-2 py-2 text-right">{f.parcelasPagas}</td>
                     <td className="px-2 py-2 text-right font-semibold text-[#9e321c]">
                       {formatCurrency(f.valorArrecadado)}
                     </td>
-                    <td className="py-2 pl-2 text-right text-slate-600">
+                    <td className="py-2 pl-2 text-right text-[#6b4c43]">
                       {formatPercent(f.percentualCarnes)}
                     </td>
                   </tr>
@@ -669,7 +803,7 @@ export function PainelResumo({
             <h2 className="text-base font-semibold text-[#9e321c]">
               Arrecadação por Parcela (01 a 12)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#6b4c43]">
               Acompanhamento mês a mês da adimplência ao longo das 12 parcelas
             </p>
           </div>
@@ -688,18 +822,18 @@ export function PainelResumo({
                   className="flex h-40 flex-col items-center justify-end gap-1.5"
                   title={`${item.label}: ${item.qtdPagas} pagas (${formatCurrency(item.valorArrecadado)})`}
                 >
-                  <span className="tabular-nums text-[10px] font-medium text-slate-600">
+                  <span className="tabular-nums text-[11px] font-medium text-[#6b4c43]">
                     {item.qtdPagas > 0 ? item.qtdPagas : ''}
                   </span>
                   <div className="flex w-full flex-1 items-end">
                     <div
-                      className={`w-full rounded-t-md transition-all ${
-                        item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-slate-200'
+                      className={`w-full rounded-t-md transition-[height] duration-300 ${
+                        item.valorArrecadado > 0 ? 'bg-[#9e321c]' : 'bg-[#efe6da]'
                       }`}
                       style={{ height: `${heightPct}%` }}
                     />
                   </div>
-                  <span className="tabular-nums text-xs font-medium text-slate-600">
+                  <span className="tabular-nums text-xs font-medium text-[#6b4c43]">
                     {String(item.parcela).padStart(2, '0')}
                   </span>
                 </div>
@@ -708,13 +842,13 @@ export function PainelResumo({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 text-xs sm:grid-cols-4 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-[#f2eae0] pt-4 text-xs sm:grid-cols-4 lg:grid-cols-6">
           {resumo.arrecadacaoPorParcela.map((p) => (
             <div
               key={p.parcela}
-              className="flex items-center justify-between rounded-md bg-slate-50 px-2.5 py-1.5 tabular-nums"
+              className="flex items-center justify-between rounded-md bg-[#faf6f0] px-2.5 py-1.5 tabular-nums"
             >
-              <span className="font-medium text-slate-600">{p.label}</span>
+              <span className="font-medium text-[#6b4c43]">{p.label}</span>
               <span className="font-semibold text-[#9e321c]">
                 {formatCurrency(p.valorArrecadado)}
               </span>
@@ -829,7 +963,7 @@ export function PainelResumo({
                   disabled={savingCfg}
                   className="rounded-lg bg-[#9e321c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                 >
-                  {savingCfg ? 'Salvando...' : 'Salvar Alterações'}
+                  {savingCfg ? 'Salvando…' : 'Salvar Alterações'}
                 </button>
               </div>
             </form>

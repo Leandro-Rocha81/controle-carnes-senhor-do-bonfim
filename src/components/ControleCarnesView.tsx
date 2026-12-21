@@ -1,6 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Edit3,
   Layers,
@@ -25,6 +29,7 @@ import {
 } from '../utils/formatters';
 import { StatusBadge } from './StatusBadge';
 import { LancamentosView } from './LancamentosView';
+import { PageHeader } from './PageHeader';
 
 interface ControleCarnesViewProps {
   campanha: Campanha;
@@ -82,12 +87,50 @@ export function ControleCarnesView({
   const [search, setSearch] = useState('');
   const [faixaFilter, setFaixaFilter] = useState<string>('todas');
   const [selectedCarneId, setSelectedCarneId] = useState<string | null>(null);
+  const [pageSize, setPageSize] = useState<number>(50);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Estado do modal de expansão do lote de carnês
   const [showAddCarnesModal, setShowAddCarnesModal] = useState(false);
   const [addQtdDraft, setAddQtdDraft] = useState('10');
   const [addingCarnes, setAddingCarnes] = useState(false);
   const [addCarnesError, setAddCarnesError] = useState('');
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, faixaFilter, statusFilter, pageSize]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showAddCarnesModal && !addingCarnes) {
+          setShowAddCarnesModal(false);
+        } else if (selectedCarneId) {
+          setSelectedCarneId(null);
+        }
+        return;
+      }
+      if (e.key === '/' && currentSubTab === 'carnes' && !selectedCarneId && !showAddCarnesModal) {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+          e.preventDefault();
+          searchInputRef.current?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddCarnesModal, addingCarnes, selectedCarneId, currentSubTab]);
+
+  const handlePrintFicha = () => {
+    const cleanup = () => {
+      document.body.classList.remove('printing-ficha');
+    };
+    document.body.classList.add('printing-ficha');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.setTimeout(cleanup, 2500);
+    window.print();
+  };
 
   const selectedCarne = useMemo(
     () => carnes.find((c) => c.id === selectedCarneId) ?? null,
@@ -135,6 +178,28 @@ export function ControleCarnesView({
       .sort((a, b) => a.numeroParcela - b.numeroParcela || a.dataPagamento.localeCompare(b.dataPagamento));
   }, [lancamentos, selectedCarne]);
 
+  const lancByParcelaMap = useMemo(() => {
+    const map = new Map<number, LancamentoCarne>();
+    for (const l of carneLancamentos) {
+      map.set(l.numeroParcela, l);
+    }
+    return map;
+  }, [carneLancamentos]);
+
+  const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filteredCarnes.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedCarnes = useMemo(() => {
+    if (pageSize === 0) return filteredCarnes;
+    const start = (safePage - 1) * pageSize;
+    return filteredCarnes.slice(start, start + pageSize);
+  }, [filteredCarnes, pageSize, safePage]);
+
+  const entreguesCount = useMemo(
+    () => carnes.filter((c) => c.contribuinteNome.trim() && c.statusCategoria !== 'devolvido').length,
+    [carnes],
+  );
+  const totalParcelas = campanha.totalParcelas || 12;
+
   const maxCarneNumero = useMemo(
     () => carnes.reduce((m, c) => Math.max(m, c.numero), 0),
     [carnes],
@@ -176,76 +241,84 @@ export function ControleCarnesView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-        <div>
-          <h1 className="text-xl font-bold text-[#9e321c]">
+      <PageHeader
+        eyebrow="Operação da Tesouraria"
+        title={
+          currentSubTab === 'carnes'
+            ? 'Controle dos Carnês'
+            : 'Lançamentos de Parcelas'
+        }
+        badge={
+          <span className="rounded-full border border-[#eadfd3] bg-[#faf6f0] px-2.5 py-0.5 text-[11px] font-semibold text-[#742010] tabular-nums">
             {currentSubTab === 'carnes'
-              ? 'Controle dos Carnês'
-              : 'Lançamentos — Parcelas dos Carnês'}
-          </h1>
-          <p className="text-xs text-slate-500">
-            {currentSubTab === 'lancamentos'
-              ? 'Diário completo de parcelas recebidas e conciliação Pix vs. Dinheiro'
-              : readOnly
-                ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
-                : `Clique em uma parcela em aberto para dar baixa ou abra a ficha para conferir parcelas (${carnes.length} carnês no lote)`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setSubTab('carnes')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                currentSubTab === 'carnes'
-                  ? 'bg-[#9e321c] text-white'
-                  : 'text-[#6b4c43] hover:text-[#742010]'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Carnês ({carnes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('lancamentos')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                currentSubTab === 'lancamentos'
-                  ? 'bg-[#9e321c] text-white'
-                  : 'text-[#6b4c43] hover:text-[#742010]'
-              }`}
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              Lançamentos ({lancamentos.length})
-            </button>
-          </div>
+              ? `${entreguesCount}/${carnes.length} entregues`
+              : `${lancamentos.length} registros`}
+          </span>
+        }
+        subtitle={
+          currentSubTab === 'lancamentos'
+            ? 'Diário completo de parcelas recebidas e conciliação Pix vs. Dinheiro'
+            : readOnly
+              ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
+              : 'Clique em uma parcela em aberto para dar baixa ou abra a ficha para imprimir e conferir'
+        }
+        actions={
+          <>
+            <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-[#faf6f0] p-0.5">
+              <button
+                type="button"
+                onClick={() => setSubTab('carnes')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  currentSubTab === 'carnes'
+                    ? 'bg-[#9e321c] text-white shadow-xs'
+                    : 'text-[#6b4c43] hover:text-[#742010]'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Carnês ({carnes.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('lancamentos')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  currentSubTab === 'lancamentos'
+                    ? 'bg-[#9e321c] text-white shadow-xs'
+                    : 'text-[#6b4c43] hover:text-[#742010]'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                Lançamentos ({lancamentos.length})
+              </button>
+            </div>
 
-          {!readOnly && currentSubTab === 'carnes' && onAddCarnes && (
-            <button
-              type="button"
-              onClick={() => {
-                setAddCarnesError('');
-                setAddQtdDraft('10');
-                setShowAddCarnesModal(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#faf6f0] px-3.5 py-2 text-xs font-semibold text-[#742010] hover:bg-[#f2cb16]/25"
-            >
-              <Layers className="h-4 w-4" />
-              + Adicionar carnês
-            </button>
-          )}
+            {!readOnly && currentSubTab === 'carnes' && onAddCarnes && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddCarnesError('');
+                  setAddQtdDraft('10');
+                  setShowAddCarnesModal(true);
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#d6942a] bg-[#fdf6dc] px-3.5 py-2 text-xs font-semibold text-[#742010] hover:bg-[#f2cb16]/35"
+              >
+                <Layers className="h-4 w-4" />
+                + Adicionar carnês
+              </button>
+            )}
 
-          {!readOnly && currentSubTab === 'lancamentos' && onOpenNovoLancamento && (
-            <button
-              type="button"
-              onClick={onOpenNovoLancamento}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
-            >
-              <Plus className="h-4 w-4" />
-              Novo lançamento
-            </button>
-          )}
-        </div>
-      </div>
+            {!readOnly && currentSubTab === 'lancamentos' && onOpenNovoLancamento && (
+              <button
+                type="button"
+                onClick={onOpenNovoLancamento}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+              >
+                <Plus className="h-4 w-4" />
+                Novo lançamento
+              </button>
+            )}
+          </>
+        }
+      />
 
       {currentSubTab === 'lancamentos' ? (
         <LancamentosView
@@ -267,20 +340,21 @@ export function ControleCarnesView({
       <div className="space-y-3 rounded-xl border border-[#eadfd3] bg-white p-4">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#8a6d63]" />
             <input
+              ref={searchInputRef}
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por Nº do carnê (ex: 015), nome do contribuinte ou telefone..."
-              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-[#9e321c] focus:outline-none"
+              placeholder="Buscar por Nº do carnê (ex: 015), nome ou telefone… (atalho: /)"
+              className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] py-2 pl-9 pr-3 text-sm focus:border-[#9e321c] focus:outline-none"
             />
           </div>
           <select
             value={faixaFilter}
             onChange={(e) => setFaixaFilter(e.target.value)}
             aria-label="Filtrar por faixa de valor"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-[#9e321c] focus:outline-none"
+            className="rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm text-[#4a2b24] focus:border-[#9e321c] focus:outline-none"
           >
             <option value="todas">Todas as faixas</option>
             {FAIXAS_SUGERIDAS.map((v) => (
@@ -293,40 +367,56 @@ export function ControleCarnesView({
           </select>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {FILTER_TABS.map((tab) => {
-            const active = statusFilter === tab.id;
-            const count =
-              tab.id === 'todos'
-                ? carnes.length
-                : carnes.filter((c) => c.statusCategoria === tab.id).length;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onStatusFilterChange(tab.id)}
-                className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? 'bg-[#9e321c] text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {tab.label} <span className="opacity-75">({count})</span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {FILTER_TABS.map((tab) => {
+              const active = statusFilter === tab.id;
+              const count =
+                tab.id === 'todos'
+                  ? carnes.length
+                  : carnes.filter((c) => c.statusCategoria === tab.id).length;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onStatusFilterChange(tab.id)}
+                  className={`min-h-[36px] rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? 'bg-[#9e321c] text-white'
+                      : 'bg-[#f5efe6] text-[#4a2b24] hover:bg-[#efe6da]'
+                  }`}
+                >
+                  {tab.label} <span className="tabular-nums opacity-75">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-[#6b4c43]">
+            <span>Exibir:</span>
+            <select
+              value={String(pageSize)}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              aria-label="Quantidade de carnês por página"
+              className="rounded-lg border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-semibold text-[#4a2b24] focus:border-[#9e321c] focus:outline-none"
+            >
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="0">Todos ({filteredCarnes.length})</option>
+            </select>
+          </div>
         </div>
       </div>
 
       {/* Cartões Responsivos para Celular e Tablet (<1024px) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:hidden">
         {filteredCarnes.length === 0 ? (
-          <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-sm text-slate-500">
+          <div className="col-span-full rounded-xl border border-[#eadfd3] bg-white px-4 py-8 text-center text-sm text-[#6b4c43]">
             Nenhum carnê encontrado para este filtro.
           </div>
         ) : (
-          filteredCarnes.map((c) => {
+          paginatedCarnes.map((c) => {
             const waUrl = buildWhatsAppLinkForCarne(c);
+            const pctPago = totalParcelas > 0 ? Math.min(100, (c.parcelasPagas / totalParcelas) * 100) : 0;
             return (
               <div
                 key={`card-${c.id}`}
@@ -343,46 +433,62 @@ export function ControleCarnesView({
                         Carnê {c.numeroFormatado}
                       </span>
                       {c.valorSugerido !== null && (
-                        <span className="tabular-nums text-xs font-medium text-slate-500">
+                        <span className="tabular-nums text-xs font-medium text-[#6b4c43]">
                           {formatCurrency(c.valorSugerido)}/mês
                         </span>
                       )}
                     </div>
-                    <div className="mt-1.5 truncate text-sm font-semibold text-slate-800">
+                    <div className="mt-1.5 truncate text-sm font-semibold text-[#2b1410]">
                       {c.contribuinteNome || (
-                        <span className="font-normal italic text-slate-400">Não entregue</span>
+                        <span className="font-normal italic text-[#8a6d63]">Não entregue</span>
                       )}
                     </div>
                     {c.telefone && (
-                      <div className="text-xs text-slate-500">{c.telefone}</div>
+                      <div className="text-xs text-[#6b4c43]">{c.telefone}</div>
                     )}
                   </button>
                   <StatusBadge label={c.statusCalculado} categoria={c.statusCategoria} />
                 </div>
 
+                {/* Progresso visual de quitação */}
+                <div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#efe6da]">
+                    <div
+                      className={`h-full rounded-full ${
+                        c.statusCategoria === 'quitado'
+                          ? 'bg-emerald-600'
+                          : c.statusCategoria === 'atrasado'
+                            ? 'bg-rose-600'
+                            : 'bg-[#9e321c]'
+                      }`}
+                      style={{ width: `${pctPago}%` }}
+                    />
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#faf6f0] p-2.5 text-xs">
                   <div>
-                    <div className="text-[11px] text-slate-500">Arrecadado</div>
+                    <div className="text-[11px] text-[#6b4c43]">Arrecadado</div>
                     <div className="tabular-nums font-bold text-[#9e321c]">
                       {formatCurrency(c.totalPago)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-slate-500">Prev. 12x</div>
-                    <div className="tabular-nums font-medium text-slate-700">
+                    <div className="text-[11px] text-[#6b4c43]">Prev. 12x</div>
+                    <div className="tabular-nums font-medium text-[#4a2b24]">
                       {formatCurrency(c.previsao12x)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-slate-500">Últ. Pagto</div>
-                    <div className="tabular-nums font-medium text-slate-700">
+                    <div className="text-[11px] text-[#6b4c43]">Últ. Pagto</div>
+                    <div className="tabular-nums font-medium text-[#4a2b24]">
                       {c.ultimoPagamento ? formatDateBR(c.ultimoPagamento) : '—'}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#6b4c43]">
                     <span>Parcelas ({c.parcelasPagas}/12 pagas)</span>
                     {!readOnly && <span>Toque para baixar</span>}
                   </div>
@@ -403,7 +509,7 @@ export function ControleCarnesView({
                           className={`tabular-nums flex min-h-[42px] items-center justify-center rounded-md text-xs font-semibold transition ${
                             paid
                               ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                              : 'border border-slate-200 bg-slate-50 text-slate-600 hover:border-[#9e321c] hover:text-[#9e321c]'
+                              : 'border border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43] hover:border-[#9e321c] hover:text-[#9e321c]'
                           }`}
                         >
                           {String(pNum).padStart(2, '0')}
@@ -413,11 +519,11 @@ export function ControleCarnesView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f2eae0] pt-2.5">
                   <button
                     type="button"
                     onClick={() => openDrawer(c)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-xs font-medium text-[#4a2b24] hover:bg-[#faf6f0]"
                   >
                     Ver ficha
                   </button>
@@ -427,7 +533,7 @@ export function ControleCarnesView({
                         href={waUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                         WhatsApp
@@ -437,7 +543,7 @@ export function ControleCarnesView({
                       <button
                         type="button"
                         onClick={() => onOpenBaixa(c.id)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#b54128] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#8b2d19]"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-lg bg-[#b54128] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#8b2d19]"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Baixa
@@ -456,7 +562,7 @@ export function ControleCarnesView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs sm:text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#faf6f0] text-xs font-semibold text-slate-600">
+              <tr className="border-b border-[#eadfd3] bg-[#faf6f0] text-xs font-semibold text-[#6b4c43]">
                 <th className="sticky left-0 z-10 bg-[#faf6f0] px-3 py-2.5">Nº</th>
                 <th className="min-w-[180px] px-3 py-2.5">Contribuinte</th>
                 <th className="px-3 py-2.5 text-right">Mensal</th>
@@ -467,17 +573,17 @@ export function ControleCarnesView({
                 <th className="px-3 py-2.5 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#f2eae0]">
               {filteredCarnes.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-[#6b4c43]">
                     Nenhum carnê encontrado para este filtro.
                   </td>
                 </tr>
               ) : (
-                filteredCarnes.map((c) => (
-                  <tr key={c.id} className="group hover:bg-slate-50/80">
-                    <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-semibold text-[#9e321c] tabular-nums group-hover:bg-slate-50">
+                paginatedCarnes.map((c) => (
+                  <tr key={c.id} className="group hover:bg-[#faf6f0]/80">
+                    <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-semibold text-[#9e321c] tabular-nums group-hover:bg-[#faf6f0]">
                       <button
                         type="button"
                         onClick={() => openDrawer(c)}
@@ -492,31 +598,31 @@ export function ControleCarnesView({
                         onClick={() => openDrawer(c)}
                         className="text-left"
                       >
-                        <div className="font-medium text-slate-800">
+                        <div className="font-medium text-[#2b1410]">
                           {c.contribuinteNome || (
-                            <span className="italic text-slate-400">Não entregue</span>
+                            <span className="italic text-[#8a6d63]">Não entregue</span>
                           )}
                         </div>
                         {c.telefone && (
-                          <div className="text-xs text-slate-500">{c.telefone}</div>
+                          <div className="text-xs text-[#6b4c43]">{c.telefone}</div>
                         )}
                       </button>
                     </td>
-                    <td className="tabular-nums px-3 py-2.5 text-right text-slate-700">
+                    <td className="tabular-nums px-3 py-2.5 text-right text-[#4a2b24]">
                       {c.valorSugerido !== null ? formatCurrency(c.valorSugerido) : '—'}
                     </td>
                     <td className="tabular-nums px-3 py-2.5 text-right">
                       <div className="font-semibold text-[#9e321c]">
                         {formatCurrency(c.totalPago)}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-[#8a6d63]">
                         de {formatCurrency(c.previsao12x)}
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
                       <StatusBadge label={c.statusCalculado} categoria={c.statusCategoria} />
                     </td>
-                    <td className="tabular-nums px-3 py-2.5 text-xs text-slate-600">
+                    <td className="tabular-nums px-3 py-2.5 text-xs text-[#6b4c43]">
                       {c.ultimoPagamento ? formatDateBR(c.ultimoPagamento) : '—'}
                     </td>
                     <td className="px-3 py-2.5">
@@ -536,10 +642,10 @@ export function ControleCarnesView({
                                     ? `Parcela ${pNum} em aberto`
                                     : `Dar baixa na Parcela ${pNum} do Carnê ${c.numeroFormatado}`
                               }
-                              className={`tabular-nums flex h-6 items-center justify-center rounded text-[10px] font-semibold transition ${
+                              className={`tabular-nums flex h-6 items-center justify-center rounded text-[11px] font-semibold transition ${
                                 paid
                                   ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                  : 'border border-slate-200 bg-slate-50 text-slate-500 hover:border-[#9e321c] hover:text-[#9e321c]'
+                                  : 'border border-[#eadfd3] bg-[#faf6f0] text-[#6b4c43] hover:border-[#9e321c] hover:text-[#9e321c]'
                               }`}
                             >
                               {pNum}
@@ -553,7 +659,7 @@ export function ControleCarnesView({
                         <button
                           type="button"
                           onClick={() => openDrawer(c)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#4a2b24] hover:bg-[#faf6f0]"
                         >
                           Ver ficha
                         </button>
@@ -576,19 +682,55 @@ export function ControleCarnesView({
         </div>
       </div>
 
+      {/* Paginação */}
+      {pageSize > 0 && filteredCarnes.length > pageSize && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#eadfd3] bg-white px-4 py-3 text-xs text-[#6b4c43]">
+          <span className="tabular-nums">
+            Mostrando{' '}
+            <strong className="text-[#2b1410]">
+              {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredCarnes.length)}
+            </strong>{' '}
+            de <strong className="text-[#2b1410]">{filteredCarnes.length}</strong> carnês
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 font-semibold text-[#4a2b24] hover:bg-[#faf6f0] disabled:opacity-40"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Anterior
+            </button>
+            <span className="tabular-nums px-2 font-semibold text-[#742010]">
+              {safePage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-[#d6c5b3] bg-white px-3 py-1.5 font-semibold text-[#4a2b24] hover:bg-[#faf6f0] disabled:opacity-40"
+            >
+              Próxima
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Drawer Lateral de Edição e Ficha do Carnê */}
       {selectedCarne && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex justify-end bg-[#2b1410]/45 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
           onClick={() => setSelectedCarneId(null)}
         >
           <div
-            className="overscroll-contain flex h-dvh w-full max-w-lg flex-col bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-2xl"
+            className="anim-drawer-in overscroll-contain flex h-dvh w-full max-w-lg flex-col bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-[#eadfd3] px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-[#9e321c]">
                   Carnê Nº {selectedCarne.numeroFormatado}
@@ -603,7 +745,7 @@ export function ControleCarnesView({
               <button
                 type="button"
                 onClick={() => setSelectedCarneId(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-[#6b4c43] hover:bg-[#f5efe6]"
                 aria-label="Fechar painel"
               >
                 <X className="h-5 w-5" />
@@ -643,8 +785,8 @@ export function ControleCarnesView({
                 })()}
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={handlePrintFicha}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border border-[#d6c5b3] px-3 py-2 text-xs font-medium text-[#4a2b24] hover:bg-[#faf6f0]"
                 >
                   <Printer className="h-4 w-4" />
                   Imprimir ficha
@@ -731,21 +873,43 @@ export function ControleCarnesView({
                   {selectedCarne.parcelasValores.map((val, idx) => {
                     const pNum = idx + 1;
                     const paid = val > 0;
+                    const lanc = lancByParcelaMap.get(pNum);
+                    const isLateCard = !paid && selectedCarne.statusCategoria === 'atrasado';
                     return (
                       <button
                         key={pNum}
                         type="button"
                         disabled={readOnly}
                         onClick={() => onOpenBaixa(selectedCarne.id, pNum)}
-                        className={`rounded-lg border p-2 text-left text-xs transition disabled:cursor-default ${
+                        className={`flex min-h-[68px] flex-col justify-between rounded-xl border p-2.5 text-left text-xs transition disabled:cursor-default ${
                           paid
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-[#9e321c]'
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                            : isLateCard
+                              ? 'border-dashed border-rose-300 bg-rose-50/50 text-rose-900 hover:border-rose-500'
+                              : 'border-dashed border-[#d6c5b3] bg-[#faf6f0]/70 text-[#6b4c43] hover:border-[#9e321c]'
                         }`}
                       >
-                        <div className="font-semibold">Parc. {String(pNum).padStart(2, '0')}</div>
-                        <div className="tabular-nums mt-0.5 text-[11px]">
-                          {paid ? formatCurrency(val) : 'Em aberto'}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold tabular-nums">
+                            {String(pNum).padStart(2, '0')}
+                          </span>
+                          {paid ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />
+                          ) : (
+                            <span className="text-[11px] font-medium opacity-75">
+                              {isLateCard ? 'Atenção' : 'Aberta'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1">
+                          <div className="tabular-nums text-xs font-bold">
+                            {paid ? formatCurrency(val) : '—'}
+                          </div>
+                          {paid && lanc?.dataPagamento && (
+                            <div className="tabular-nums text-[11px] text-emerald-800">
+                              {formatDateBR(lanc.dataPagamento)} · {lanc.formaRepasse}
+                            </div>
+                          )}
                         </div>
                       </button>
                     );
@@ -753,27 +917,27 @@ export function ControleCarnesView({
                 </div>
 
                 <div className="pt-2">
-                  <h4 className="mb-2 text-xs font-semibold text-slate-600">
+                  <h4 className="mb-2 text-xs font-semibold text-[#6b4c43]">
                     Histórico de pagamentos deste carnê
                   </h4>
                   {carneLancamentos.length === 0 ? (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#6b4c43]">
                       Nenhum lançamento registrado ainda.
                     </p>
                   ) : (
-                    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                    <div className="divide-y divide-[#f2eae0] rounded-lg border border-[#eadfd3]">
                       {carneLancamentos.map((l) => (
                         <div
                           key={l.id}
                           className="flex items-center justify-between px-3 py-2 text-xs"
                         >
                           <div>
-                            <span className="font-semibold text-slate-800">
+                            <span className="font-semibold text-[#2b1410]">
                               Parcela {String(l.numeroParcela).padStart(2, '0')}
                             </span>{' '}
                             · {formatDateBR(l.dataPagamento)} · {l.formaRepasse}
                             {l.comprovantePixId && (
-                              <div className="text-[11px] text-slate-500">
+                              <div className="text-[11px] text-[#6b4c43]">
                                 Pix: {l.comprovantePixId}
                               </div>
                             )}
@@ -804,23 +968,173 @@ export function ControleCarnesView({
           </div>
         </div>
       )}
+      {/* Ficha exclusiva de impressão A4 (isolada via body.printing-ficha) */}
+      {selectedCarne &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="printable-carne-ficha" className="bg-white p-8 text-[#2b1410]">
+            <div className="border-b-2 border-[#9e321c] pb-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <img
+                    src="/logo-santuario.png"
+                    alt="Brasão Santuário Senhor do Bonfim"
+                    width={56}
+                    height={64}
+                    className="h-16 w-14 object-contain"
+                  />
+                  <div>
+                    <div className="text-xs font-bold tracking-wider text-[#9e321c] uppercase">
+                      {campanha.paroquiaNome}
+                    </div>
+                    <h1 className="font-display text-2xl font-bold text-[#742010]">
+                      Ficha de Controle do Carnê Nº {selectedCarne.numeroFormatado}
+                    </h1>
+                    <p className="text-xs text-[#6b4c43]">
+                      {campanha.nome} {campanha.subtituloLocal ? `· ${campanha.subtituloLocal}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right text-xs text-[#6b4c43]">
+                  <div>Emissão</div>
+                  <div className="tabular-nums font-semibold text-[#2b1410]">
+                    {new Date().toLocaleString('pt-BR')}
+                  </div>
+                  <div className="mt-1 font-semibold text-[#9e321c]">
+                    {selectedCarne.statusCalculado}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-4 rounded-xl border border-[#d6c5b3] bg-[#faf6f0] p-4 text-sm">
+              <div>
+                <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">Contribuinte</div>
+                <div className="mt-0.5 font-bold text-[#2b1410]">
+                  {selectedCarne.contribuinteNome || 'Carnê disponível (sem contribuinte)'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">Telefone / WhatsApp</div>
+                <div className="mt-0.5 font-medium">{selectedCarne.telefone || '—'}</div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">Valor sugerido mensal</div>
+                <div className="tabular-nums mt-0.5 font-semibold">
+                  {selectedCarne.valorSugerido !== null
+                    ? formatCurrency(selectedCarne.valorSugerido)
+                    : '—'}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold text-[#6b4c43] uppercase">Data de entrega</div>
+                <div className="tabular-nums mt-0.5 font-medium">
+                  {selectedCarne.dataEntrega ? formatDateBR(selectedCarne.dataEntrega) : '—'}
+                </div>
+              </div>
+            </div>
+
+            <h2 className="mt-6 mb-2 text-sm font-bold text-[#742010] uppercase tracking-wide">
+              Extrato das {totalParcelas} Parcelas
+            </h2>
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-y border-[#d6c5b3] bg-[#f5efe6] text-[#4a2b24]">
+                  <th className="px-3 py-2">Parcela</th>
+                  <th className="px-3 py-2">Situação</th>
+                  <th className="px-3 py-2">Data Pagto</th>
+                  <th className="px-3 py-2">Repasse</th>
+                  <th className="px-3 py-2">Comprovante / Pix ID</th>
+                  <th className="px-3 py-2 text-right">Valor</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eadfd3]">
+                {selectedCarne.parcelasValores.map((val, idx) => {
+                  const pNum = idx + 1;
+                  const lanc = lancByParcelaMap.get(pNum);
+                  const paid = val > 0;
+                  return (
+                    <tr key={pNum}>
+                      <td className="tabular-nums px-3 py-2 font-semibold">
+                        Parcela {String(pNum).padStart(2, '0')}
+                      </td>
+                      <td className="px-3 py-2 font-medium">
+                        {paid ? 'Pago' : 'Em aberto'}
+                      </td>
+                      <td className="tabular-nums px-3 py-2">
+                        {lanc?.dataPagamento ? formatDateBR(lanc.dataPagamento) : '—'}
+                      </td>
+                      <td className="px-3 py-2">{lanc?.formaRepasse || '—'}</td>
+                      <td className="px-3 py-2 text-[#6b4c43]">
+                        {lanc?.comprovantePixId || '—'}
+                      </td>
+                      <td className="tabular-nums px-3 py-2 text-right font-semibold">
+                        {paid ? formatCurrency(val) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            <div className="mt-5 flex items-center justify-between rounded-xl border-2 border-[#9e321c] bg-[#fdf6dc] px-5 py-3 text-sm">
+              <div>
+                <div className="text-xs text-[#6b4c43]">
+                  Parcelas pagas: <strong>{selectedCarne.parcelasPagas}/{totalParcelas}</strong>
+                </div>
+                <div className="tabular-nums text-xs text-[#6b4c43]">
+                  Previsão {totalParcelas}x: {formatCurrency(selectedCarne.previsao12x)}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-semibold text-[#742010] uppercase">Total arrecadado</div>
+                <div className="tabular-nums text-xl font-bold text-[#9e321c]">
+                  {formatCurrency(selectedCarne.totalPago)}
+                </div>
+              </div>
+            </div>
+
+            {selectedCarne.observacoes && (
+              <div className="mt-4 text-xs text-[#6b4c43]">
+                <strong>Observações:</strong> {selectedCarne.observacoes}
+              </div>
+            )}
+
+            <div className="mt-10 grid grid-cols-2 gap-8 pt-6 text-center text-xs text-[#6b4c43]">
+              <div className="border-t border-[#bda895] pt-2">Assinatura da Tesouraria</div>
+              <div className="border-t border-[#bda895] pt-2">Assinatura do Contribuinte</div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
       {/* Modal de Adição de Novos Carnês */}
       {showAddCarnesModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#eadfd3] bg-white p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2b1410]/50 p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!addingCarnes) setShowAddCarnesModal(false);
+          }}
+        >
+          <div
+            className="anim-sheet-up sm:anim-modal-in w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[#eadfd3] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#f2eae0] pb-3">
               <div>
                 <h2 className="text-base font-bold text-[#9e321c]">
                   Adicionar novos carnês ao lote
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[#6b4c43]">
                   Expande a numeração atual ({carnes.length} carnês) sem alterar os registros existentes.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => !addingCarnes && setShowAddCarnesModal(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1.5 text-[#6b4c43] hover:bg-[#f5efe6]"
                 aria-label="Fechar modal"
               >
                 <X className="h-4 w-4" />
@@ -835,7 +1149,7 @@ export function ControleCarnesView({
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-[#4a2b24]">
                   Atalhos de quantidade
                 </label>
                 <div className="grid grid-cols-4 gap-2">
@@ -860,7 +1174,7 @@ export function ControleCarnesView({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                <label className="mb-1 block text-xs font-semibold text-[#4a2b24]">
                   Ou informe a quantidade desejada (1 a 200)
                 </label>
                 <input
@@ -873,7 +1187,7 @@ export function ControleCarnesView({
                     setAddQtdDraft(e.target.value);
                     setAddCarnesError('');
                   }}
-                  className="tabular-nums w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  className="tabular-nums w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
                   required
                 />
               </div>
@@ -909,17 +1223,17 @@ export function ControleCarnesView({
                   type="button"
                   disabled={addingCarnes}
                   onClick={() => setShowAddCarnesModal(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#d6c5b3] px-4 py-2 text-sm font-medium text-[#4a2b24] hover:bg-[#faf6f0]"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={addingCarnes || !isValidAddQtd}
-                  className="rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                 >
                   {addingCarnes
-                    ? 'Adicionando...'
+                    ? 'Adicionando…'
                     : `Adicionar +${isValidAddQtd ? parsedAddQtd : ''} carnês`}
                 </button>
               </div>

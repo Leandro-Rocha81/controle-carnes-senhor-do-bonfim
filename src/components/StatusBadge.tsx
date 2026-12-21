@@ -11,8 +11,8 @@ const STYLE_BY_CAT: Record<StatusCategoria, string> = {
   parcial: 'bg-sky-50 text-sky-900 border-sky-200',
   sem_pagto: 'bg-amber-50 text-amber-900 border-amber-200',
   atrasado: 'bg-rose-50 text-rose-800 border-rose-200',
-  devolvido: 'bg-slate-100 text-slate-600 border-slate-300',
-  disponivel: 'bg-white text-slate-500 border-dashed border-slate-300',
+  devolvido: 'bg-[#f5efe6] text-[#6b4c43] border-[#d6c5b3]',
+  disponivel: 'bg-white text-[#8a6d63] border-dashed border-[#d6c5b3]',
 };
 
 export function StatusBadge({ label, categoria }: StatusBadgeProps) {

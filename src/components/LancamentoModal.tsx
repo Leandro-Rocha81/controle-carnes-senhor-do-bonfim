@@ -376,7 +376,7 @@ export function LancamentoModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#1a0b08]/55 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lancamento-modal-title"
@@ -390,7 +390,7 @@ export function LancamentoModal({
       >
         <div className="h-1.5 w-full bg-[#f2cb16]" />
 
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-[#eadfd3] px-5 py-4">
           <div className="min-w-0">
             <h2
               id="lancamento-modal-title"
@@ -400,7 +400,7 @@ export function LancamentoModal({
                 ? `Alterar lançamento — Parcela ${String(editingLancamento.numeroParcela).padStart(2, '0')}`
                 : 'Registrar baixa de parcela'}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#6b4c43]">
               {editingLancamento
                 ? `Editando pagamento já registrado no Carnê ${formatCarneNumber(selectedCarne?.numero ?? editingLancamento.numeroCarne)}`
                 : 'Cada parcela aceita apenas 1 valor lançado — você pode marcar várias parcelas em aberto ou editar uma já paga'}
@@ -410,7 +410,7 @@ export function LancamentoModal({
             type="button"
             disabled={submitting}
             onClick={onClose}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#6b4c43] hover:bg-[#f5efe6] disabled:opacity-50"
             aria-label="Fechar janela"
           >
             <X className="h-5 w-5" />
@@ -513,7 +513,7 @@ export function LancamentoModal({
           <div>
             <label
               htmlFor="lancamento-carne-select"
-              className="mb-1 block text-sm font-medium text-slate-700"
+              className="mb-1 block text-sm font-medium text-[#4a2b24]"
             >
               Carnê (001 a {String(carnes.length || 100).padStart(3, '0')})
             </label>
@@ -522,7 +522,7 @@ export function LancamentoModal({
               disabled={Boolean(editingLancamento)}
               value={selectedCarneId}
               onChange={(e) => handleCarneChange(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none disabled:bg-slate-100 disabled:text-slate-600 sm:text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none disabled:bg-[#f5efe6] disabled:text-[#6b4c43] sm:text-sm"
             >
               {carnes.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -541,10 +541,10 @@ export function LancamentoModal({
           {selectedCarne && !editingLancamento && (
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="text-sm font-medium text-slate-700">
+                <label className="text-sm font-medium text-[#4a2b24]">
                   Parcelas para dar baixa
                 </label>
-                <span className="tabular-nums text-xs text-slate-500">
+                <span className="tabular-nums text-xs text-[#6b4c43]">
                   {selectedParcelas.length} selecionada(s)
                 </span>
               </div>
@@ -574,14 +574,14 @@ export function LancamentoModal({
                             ? 'border-amber-500 bg-amber-100 text-[#742010] ring-2 ring-amber-300'
                             : alreadyPaid
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:border-amber-400 hover:bg-emerald-100'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-[#9e321c]'
+                              : 'border-[#eadfd3] bg-[#faf6f0] text-[#4a2b24] hover:border-[#9e321c]'
                       }`}
                     >
                       <span className="tabular-nums flex items-center gap-1">
                         {alreadyPaid && <Lock className="h-2.5 w-2.5 opacity-75" />}
                         {String(pNum).padStart(2, '0')}
                       </span>
-                      <span className="tabular-nums mt-0.5 text-[10px] font-medium">
+                      <span className="tabular-nums mt-0.5 text-[11px] font-medium">
                         {checked ? 'Baixar' : alreadyPaid ? formatCurrency(val) : 'Aberta'}
                       </span>
                     </button>
@@ -601,7 +601,7 @@ export function LancamentoModal({
             <div>
               <label
                 htmlFor="lancamento-data"
-                className="mb-1 block text-sm font-medium text-slate-700"
+                className="mb-1 block text-sm font-medium text-[#4a2b24]"
               >
                 Data do pagamento
               </label>
@@ -611,14 +611,14 @@ export function LancamentoModal({
                 required
                 value={dataPagamento}
                 onChange={(e) => setDataPagamento(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
               />
             </div>
 
             <div>
               <label
                 htmlFor="lancamento-valor"
-                className="mb-1 block text-sm font-medium text-slate-700"
+                className="mb-1 block text-sm font-medium text-[#4a2b24]"
               >
                 {editingLancamento ? 'Novo valor da parcela (R$)' : 'Valor por parcela (R$)'}
               </label>
@@ -633,14 +633,14 @@ export function LancamentoModal({
                 placeholder="Ex: 50.00"
                 value={valorPorParcela}
                 onChange={(e) => setValorPorParcela(e.target.value)}
-                className="tabular-nums min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
+                className="tabular-nums min-h-[44px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <span className="mb-1 block text-sm font-medium text-slate-700">
+              <span className="mb-1 block text-sm font-medium text-[#4a2b24]">
                 Forma de repasse
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -655,7 +655,7 @@ export function LancamentoModal({
                     className={`min-h-[44px] rounded-lg border px-3 py-2 text-sm font-medium transition ${
                       formaRepasse === forma
                         ? 'border-[#b54128] bg-[#b54128] text-white'
-                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        : 'border-[#d6c5b3] bg-white text-[#4a2b24] hover:bg-[#faf6f0]'
                     }`}
                   >
                     {forma}
@@ -667,7 +667,7 @@ export function LancamentoModal({
             <div>
               <label
                 htmlFor="lancamento-recebido"
-                className="mb-1 block text-sm font-medium text-slate-700"
+                className="mb-1 block text-sm font-medium text-[#4a2b24]"
               >
                 Recebido por
               </label>
@@ -679,7 +679,7 @@ export function LancamentoModal({
                 }
                 value={recebidoPor}
                 onChange={(e) => setRecebidoPor(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
+                className="min-h-[44px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
               />
             </div>
           </div>
@@ -689,7 +689,7 @@ export function LancamentoModal({
               <div>
                 <label
                   htmlFor="lancamento-pix-id"
-                  className="mb-1 block text-sm font-medium text-slate-700"
+                  className="mb-1 block text-sm font-medium text-[#4a2b24]"
                 >
                   Chave / ID do comprovante Pix
                 </label>
@@ -700,7 +700,7 @@ export function LancamentoModal({
                   placeholder="Ex: E182361202026…"
                   value={comprovantePixId}
                   onChange={(e) => setComprovantePixId(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
+                  className="min-h-[44px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
                 />
                 {duplicatePixWarning && (
                   <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-amber-700">
@@ -713,11 +713,11 @@ export function LancamentoModal({
 
               {isSupabaseMode && !editingLancamento && (
                 <div>
-                  <span className="mb-1 block text-sm font-medium text-slate-700">
+                  <span className="mb-1 block text-sm font-medium text-[#4a2b24]">
                     Anexar comprovante (opcional)
                   </span>
-                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-600 hover:border-slate-400">
-                    <Upload className="h-4 w-4 text-slate-500" />
+                  <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[#d6c5b3] bg-[#faf6f0] px-3 py-2 text-xs text-[#6b4c43] hover:border-[#bda895]">
+                    <Upload className="h-4 w-4 text-[#6b4c43]" />
                     <span className="truncate">
                       {file ? file.name : 'Selecionar imagem ou PDF do comprovante'}
                     </span>
@@ -732,12 +732,12 @@ export function LancamentoModal({
               )}
             </div>
           ) : (
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-[#eadfd3] bg-[#faf6f0] px-3 py-2.5 text-sm text-[#4a2b24]">
               <input
                 type="checkbox"
                 checked={conferidoTesouraria}
                 onChange={(e) => setConferidoTesouraria(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#9e321c]"
+                className="h-4 w-4 rounded border-[#d6c5b3] text-[#9e321c]"
               />
               <span>Dinheiro já conferido e entregue no caixa da Tesouraria</span>
             </label>
@@ -746,7 +746,7 @@ export function LancamentoModal({
           <div>
             <label
               htmlFor="lancamento-obs"
-              className="mb-1 block text-sm font-medium text-slate-700"
+              className="mb-1 block text-sm font-medium text-[#4a2b24]"
             >
               Observações
             </label>
@@ -756,12 +756,12 @@ export function LancamentoModal({
               placeholder="Anotação opcional"
               value={observacoes}
               onChange={(e) => setObservacoes(e.target.value)}
-              className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
+              className="min-h-[44px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-base focus:border-[#9e321c] focus:outline-none sm:text-sm"
             />
           </div>
 
           <div className="flex flex-col gap-1 rounded-lg bg-[#faf6f0] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-sm text-slate-600">
+            <span className="text-sm text-[#6b4c43]">
               {editingLancamento
                 ? `Valor atualizado (Parcela ${String(editingLancamento.numeroParcela).padStart(2, '0')})`
                 : `Total deste lançamento (${selectedParcelas.length} parcela${selectedParcelas.length === 1 ? '' : 's'})`}
@@ -776,7 +776,7 @@ export function LancamentoModal({
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="min-h-[44px] rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="min-h-[44px] rounded-lg border border-[#d6c5b3] px-4 py-2 text-sm font-medium text-[#4a2b24] hover:bg-[#faf6f0] disabled:opacity-50"
             >
               Cancelar
             </button>

@@ -8,14 +8,19 @@
   --santuario-ouro: #d6942a;
   --santuario-soft-gold: #fdf6dc;
   --paper-canvas: #faf6f0;
+  --paper-subtle: #f5efe6;
+  --paper-muted: #efe6da;
   --card-bg: #ffffff;
   --line-border: #eadfd3;
+  --line-strong: #d6c5b3;
   --ink-primary: #2b1410;
   --ink-secondary: #6b4c43;
+  --ink-muted: #8a6d63;
   --emerald-paid: #147a55;
   --crimson-late: #b92b1d;
+  --shadow-card: 0 1px 2px rgba(43, 20, 16, 0.04), 0 1px 1px rgba(43, 20, 16, 0.02);
+  --shadow-elevated: 0 16px 40px -12px rgba(43, 20, 16, 0.22), 0 4px 12px -4px rgba(43, 20, 16, 0.08);
 
-  /* Curvas de movimento baseadas em física e feedback tátil */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -90,6 +95,64 @@ textarea:focus-visible {
   }
 }
 
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-modal-in {
+  animation: modalIn 180ms var(--ease-out) both;
+}
+
+.anim-sheet-up {
+  animation: sheetUp 220ms var(--ease-drawer) both;
+}
+
+.anim-drawer-in {
+  animation: drawerIn 220ms var(--ease-drawer) both;
+}
+
+.anim-fade-in {
+  animation: fadeIn 150ms var(--ease-out) both;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -117,4 +180,86 @@ textarea:focus-visible {
   body {
     background: #ffffff;
   }
+  body.printing-ficha > *:not(#printable-carne-ficha) {
+    display: none !important;
+  }
+  body.printing-ficha #printable-carne-ficha {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+}
+
+#printable-carne-ficha {
+  display: none;
+}
+
+/* Modo Projeção Escuro / Alto Contraste exclusivo da aba Assembleia */
+[data-projection-dark="true"] {
+  background-color: #160d0b;
+  color: #faf6f0;
+}
+
+[data-projection-dark="true"] .bg-white,
+[data-projection-dark="true"] .bg-\[\#faf6f0\],
+[data-projection-dark="true"] .bg-\[\#faf6f0\]\/80,
+[data-projection-dark="true"] .bg-\[\#faf6f0\]\/60,
+[data-projection-dark="true"] .bg-\[\#faf6f0\]\/50 {
+  background-color: #231512 !important;
+  color: #faf6f0;
+}
+
+[data-projection-dark="true"] .bg-\[\#fdf6dc\],
+[data-projection-dark="true"] .bg-\[\#f5efe6\],
+[data-projection-dark="true"] .bg-\[\#efe6da\] {
+  background-color: #2f1b16 !important;
+  color: #faf6f0;
+}
+
+[data-projection-dark="true"] .border-\[\#eadfd3\],
+[data-projection-dark="true"] .border-\[\#f2eae0\],
+[data-projection-dark="true"] .border-\[\#d6c5b3\] {
+  border-color: #3d241e !important;
+}
+
+[data-projection-dark="true"] .divide-\[\#f2eae0\] > :not(:first-child),
+[data-projection-dark="true"] .divide-\[\#eadfd3\] > :not(:first-child) {
+  border-color: #3d241e !important;
+}
+
+[data-projection-dark="true"] .text-\[\#2b1410\],
+[data-projection-dark="true"] .text-\[\#4a2b24\] {
+  color: #faf6f0 !important;
+}
+
+[data-projection-dark="true"] .text-\[\#742010\],
+[data-projection-dark="true"] .text-\[\#9e321c\] {
+  color: #f2cb16 !important;
+}
+
+[data-projection-dark="true"] .text-\[\#6b4c43\],
+[data-projection-dark="true"] .text-\[\#8a6d63\] {
+  color: #d9c4b8 !important;
+}
+
+[data-projection-dark="true"] .text-emerald-800,
+[data-projection-dark="true"] .text-emerald-900 {
+  color: #6ee7b7 !important;
+}
+
+[data-projection-dark="true"] .text-rose-700,
+[data-projection-dark="true"] .text-rose-800,
+[data-projection-dark="true"] .text-rose-900 {
+  color: #fda4af !important;
+}
+
+[data-projection-dark="true"] .bg-\[\#eadfd3\] {
+  background-color: #3d241e !important;
+}
+
+[data-projection-dark="true"] svg circle[stroke="#eadfd3"] {
+  stroke: #3d241e !important;
 }

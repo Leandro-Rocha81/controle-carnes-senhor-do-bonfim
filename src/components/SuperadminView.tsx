@@ -82,6 +82,18 @@ export function SuperadminView({
   const [deleteTarget, setDeleteTarget] = useState<AppUserProfile | null>(null);
   const [deletingUser, setDeletingUser] = useState(false);
 
+  useEffect(() => {
+    if (!deleteTarget && !resetTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (deleteTarget && !deletingUser) setDeleteTarget(null);
+        else if (resetTarget && !resetSaving) setResetTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteTarget, deletingUser, resetTarget, resetSaving]);
+
   // --- Estado: Consumo do Banco de Dados e Storage ---
   const [dbUsage, setDbUsage] = useState<DatabaseUsageStats | null>(null);
   const [dbUsageLoading, setDbUsageLoading] = useState(false);
@@ -359,6 +371,8 @@ export function SuperadminView({
             <img
               src="/logo-santuario.png"
               alt="Brasão Santuário Senhor do Bonfim"
+              width={56}
+              height={64}
               className="hidden h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm sm:block"
             />
             <div>
@@ -465,7 +479,7 @@ export function SuperadminView({
                         {u.nome || u.email.split('@')[0]}
                       </div>
                       <div className="truncate text-xs text-[#6b4c43]">{u.email}</div>
-                      <span className="mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-900">
+                      <span className="mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-900">
                         Via {u.provider === 'google' ? 'Google' : 'E-mail'} · Pendente
                       </span>
                     </div>
@@ -576,7 +590,7 @@ export function SuperadminView({
               className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
             >
               <UserPlus className="h-4 w-4" />
-              {creatingUser ? 'Criando...' : 'Cadastrar Usuário'}
+              {creatingUser ? 'Criando…' : 'Cadastrar Usuário'}
             </button>
           </form>
 
@@ -679,7 +693,7 @@ export function SuperadminView({
                           <div className="truncate text-[11px] text-[#6b4c43]">{u.email}</div>
                         </div>
                         <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                             u.ativo
                               ? 'bg-emerald-100 text-emerald-900'
                               : 'bg-rose-100 text-rose-900'
@@ -691,7 +705,7 @@ export function SuperadminView({
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span
-                          className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                             u.provider === 'google'
                               ? 'bg-sky-100 text-sky-900'
                               : 'bg-[#fdf6dc] text-[#742010]'
@@ -706,7 +720,7 @@ export function SuperadminView({
                             handleChangeUserRole(u, e.target.value as UserRole)
                           }
                           aria-label={`Perfil de ${u.email}`}
-                          className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-slate-100"
+                          className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-[#f5efe6]"
                         >
                           <option value="superadmin">Superadmin</option>
                           <option value="operador">Operador</option>
@@ -800,7 +814,7 @@ export function SuperadminView({
                           </td>
                           <td className="px-3 py-2.5">
                             <span
-                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                                 u.provider === 'google'
                                   ? 'bg-sky-100 text-sky-900'
                                   : 'bg-[#fdf6dc] text-[#742010]'
@@ -816,7 +830,7 @@ export function SuperadminView({
                               onChange={(e) =>
                                 handleChangeUserRole(u, e.target.value as UserRole)
                               }
-                              className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-slate-100"
+                              className="rounded border border-[#d6c5b3] bg-white px-2 py-1 text-xs font-medium text-[#2b1410] disabled:bg-[#f5efe6]"
                             >
                               <option value="superadmin">Superadmin</option>
                               <option value="operador">Operador</option>
@@ -919,7 +933,7 @@ export function SuperadminView({
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#9e321c] px-4 py-2 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
-              {savingSite ? 'Salvando...' : 'Salvar Todas as Opções'}
+              {savingSite ? 'Salvando…' : 'Salvar Todas as Opções'}
             </button>
           </div>
 
@@ -1083,7 +1097,7 @@ export function SuperadminView({
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-[#faf6f0] px-3.5 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${dbUsageLoading ? 'animate-spin' : ''}`} />
-              {dbUsageLoading ? 'Medindo...' : 'Atualizar medição'}
+              {dbUsageLoading ? 'Medindo…' : 'Atualizar medição'}
             </button>
           </div>
 
@@ -1095,7 +1109,7 @@ export function SuperadminView({
 
           {!dbUsage && dbUsageLoading ? (
             <div className="rounded-xl border border-[#eadfd3] bg-white p-8 text-center text-xs text-[#6b4c43]">
-              Consultando tamanho real das tabelas, índices e comprovantes...
+              Consultando tamanho real das tabelas, índices e comprovantes…
             </div>
           ) : (
             dbUsage && (
@@ -1132,7 +1146,7 @@ export function SuperadminView({
                     <div>
                       <div className="flex h-6 w-full overflow-hidden rounded-full border border-[#eadfd3] bg-emerald-100">
                         <div
-                          className="flex h-full items-center justify-center bg-[#9e321c] text-[10px] font-bold text-white transition-all duration-500"
+                          className="flex h-full items-center justify-center bg-[#9e321c] text-[11px] font-bold text-white transition-[width] duration-500"
                           style={{
                             width: `${Math.min(
                               100,
@@ -1145,7 +1159,7 @@ export function SuperadminView({
                             ? `${dbUsage.database.percentUsed.toFixed(1).replace('.', ',')}%`
                             : ''}
                         </div>
-                        <div className="flex flex-1 items-center justify-center text-[10px] font-bold text-emerald-900">
+                        <div className="flex flex-1 items-center justify-center text-[11px] font-bold text-emerald-900">
                           {dbUsage.database.percentFree >= 15
                             ? `${dbUsage.database.percentFree.toFixed(1).replace('.', ',')}% livre`
                             : ''}
@@ -1182,9 +1196,9 @@ export function SuperadminView({
                           {formatBytes(dbUsage.database.freeBytes)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-slate-50 p-2.5">
-                        <div className="text-[11px] text-slate-600">Capacidade total</div>
-                        <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
+                      <div className="rounded-lg bg-[#faf6f0] p-2.5">
+                        <div className="text-[11px] text-[#6b4c43]">Capacidade total</div>
+                        <div className="mt-0.5 font-bold text-[#2b1410] tabular-nums">
                           {formatBytes(dbUsage.database.quotaBytes)}
                         </div>
                       </div>
@@ -1220,7 +1234,7 @@ export function SuperadminView({
                     <div>
                       <div className="flex h-6 w-full overflow-hidden rounded-full border border-[#eadfd3] bg-emerald-100">
                         <div
-                          className="flex h-full items-center justify-center bg-[#d6942a] text-[10px] font-bold text-[#2b1410] transition-all duration-500"
+                          className="flex h-full items-center justify-center bg-[#d6942a] text-[11px] font-bold text-[#2b1410] transition-[width] duration-500"
                           style={{
                             width: `${Math.min(
                               100,
@@ -1233,7 +1247,7 @@ export function SuperadminView({
                             ? `${dbUsage.storage.percentUsed.toFixed(1).replace('.', ',')}%`
                             : ''}
                         </div>
-                        <div className="flex flex-1 items-center justify-center text-[10px] font-bold text-emerald-900">
+                        <div className="flex flex-1 items-center justify-center text-[11px] font-bold text-emerald-900">
                           {dbUsage.storage.percentFree >= 15
                             ? `${dbUsage.storage.percentFree.toFixed(1).replace('.', ',')}% livre`
                             : ''}
@@ -1272,9 +1286,9 @@ export function SuperadminView({
                           {formatBytes(dbUsage.storage.pdfBytes + dbUsage.storage.otherBytes)}
                         </div>
                       </div>
-                      <div className="rounded-lg bg-slate-50 p-2.5">
-                        <div className="text-[11px] text-slate-600">Limite Storage</div>
-                        <div className="mt-0.5 font-bold text-slate-800 tabular-nums">
+                      <div className="rounded-lg bg-[#faf6f0] p-2.5">
+                        <div className="text-[11px] text-[#6b4c43]">Limite Storage</div>
+                        <div className="mt-0.5 font-bold text-[#2b1410] tabular-nums">
                           {formatBytes(dbUsage.storage.quotaBytes)}
                         </div>
                       </div>
@@ -1342,8 +1356,8 @@ export function SuperadminView({
                         default:
                           return {
                             icon: Server,
-                            bar: 'bg-slate-500',
-                            badge: 'bg-slate-100 text-slate-700',
+                            bar: 'bg-[#faf6f0]0',
+                            badge: 'bg-[#f5efe6] text-[#4a2b24]',
                           };
                       }
                     };
@@ -1390,7 +1404,7 @@ export function SuperadminView({
                                           {item.label}
                                         </span>
                                         <span
-                                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.badge}`}
+                                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.badge}`}
                                         >
                                           {item.location}
                                         </span>
@@ -1413,7 +1427,7 @@ export function SuperadminView({
 
                                 <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#eadfd3]">
                                   <div
-                                    className={`h-full rounded-full transition-all duration-500 ${st.bar}`}
+                                    className={`h-full rounded-full transition-[width] duration-500 ${st.bar}`}
                                     style={{
                                       width: `${Math.min(
                                         100,
@@ -1481,7 +1495,7 @@ export function SuperadminView({
                           <tr key={t.tableName} className="hover:bg-[#faf6f0]/60">
                             <td className="px-3 py-2.5">
                               <div className="font-semibold text-[#2b1410]">{t.label}</div>
-                              <div className="font-mono text-[10px] text-[#6b4c43]">
+                              <div className="font-mono text-[11px] text-[#6b4c43]">
                                 {t.tableName}
                               </div>
                             </td>
@@ -1505,14 +1519,24 @@ export function SuperadminView({
 
       {/* Modal de Confirmação para Excluir Conta */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#eadfd3] bg-white p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2b1410]/50 p-0 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!deletingUser) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="anim-sheet-up sm:anim-modal-in w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-[#eadfd3] bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#f2eae0] pb-3">
               <div>
                 <h2 className="text-base font-bold text-rose-800">
                   Excluir conta de usuário
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-[#6b4c43]">
                   Esta ação remove o login e o acesso deste usuário permanentemente.
                 </p>
               </div>
@@ -1520,7 +1544,7 @@ export function SuperadminView({
                 type="button"
                 disabled={deletingUser}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+                className="rounded-lg p-1 text-[#6b4c43] hover:bg-[#f5efe6]"
                 aria-label="Fechar"
               >
                 <X className="h-4 w-4" />
@@ -1545,7 +1569,7 @@ export function SuperadminView({
                 type="button"
                 disabled={deletingUser}
                 onClick={() => setDeleteTarget(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#d6c5b3] px-4 py-2 text-xs font-semibold text-[#4a2b24] hover:bg-[#faf6f0]"
               >
                 Cancelar
               </button>
@@ -1553,10 +1577,10 @@ export function SuperadminView({
                 type="button"
                 disabled={deletingUser}
                 onClick={() => void handleConfirmDeleteUser()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {deletingUser ? 'Excluindo...' : 'Confirmar exclusão'}
+                {deletingUser ? 'Excluindo…' : 'Confirmar exclusão'}
               </button>
             </div>
           </div>

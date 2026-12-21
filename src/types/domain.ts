@@ -157,6 +157,48 @@ export interface CarneComputado extends Carne {
   statusCategoria: StatusCategoria;
 }
 
+export interface FluxoCaixaMes {
+  mesKey: string; // YYYY-MM
+  label: string; // MMM/AA
+  entradasCarnes: number;
+  entradasExtras: number;
+  totalEntradas: number;
+  totalDespesas: number;
+  saldoMes: number;
+  saldoAcumulado: number;
+}
+
+export interface DespesaCategoriaStat {
+  categoria: CategoriaDespesa;
+  qtd: number;
+  valor: number;
+  percentualDespesas: number;
+  percentualMeta: number;
+}
+
+export interface ProjecaoMetaFinanceira {
+  mediaMensal3m: number;
+  mesesConsiderados: number;
+  mesesEstimadosRestantes: number | null;
+  dataEstimadaConclusao: string | null;
+  ritmoAceleradoMeses: number | null;
+  projecaoProximos3Meses: Array<{
+    mesKey: string;
+    label: string;
+    entradaProjetada: number;
+    acumuladoProjetado: number;
+  }>;
+}
+
+export interface SaudeCobrancaResumo {
+  carnesAtrasadosQtd: number;
+  carnesFaltando1Qtd: number;
+  potencialRecuperacaoAtrasados: number;
+  potencialQuitacaoFaltando1: number;
+  valorPrevistoCarteiraAtiva: number;
+  taxaAdimplencia: number;
+}
+
 export interface ResumoGeralComputado {
   metaValor: number;
   faltaParaMeta: number;
@@ -196,6 +238,10 @@ export interface ResumoGeralComputado {
     qtdPagas: number;
     valorArrecadado: number;
   }>;
+  fluxoCaixaMensal: FluxoCaixaMes[];
+  despesasPorCategoria: DespesaCategoriaStat[];
+  projecaoMeta: ProjecaoMetaFinanceira;
+  saudeCobranca: SaudeCobrancaResumo;
 }
 
 export interface AppStateSnapshot {

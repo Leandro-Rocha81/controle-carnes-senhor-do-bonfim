@@ -656,6 +656,8 @@ export function AuthScreen({
             <img
               src="/logo-santuario.png"
               alt="Brasão Santuário Senhor do Bonfim"
+              width={56}
+              height={64}
               className="h-16 w-14 shrink-0 rounded-xl bg-white p-1 object-contain ring-2 ring-[#f2cb16] shadow-sm"
             />
             <div className="min-w-0">
@@ -729,7 +731,7 @@ export function AuthScreen({
                   >
                     <GoogleIcon />
                     {googleLoading
-                      ? 'Conectando ao Google...'
+                      ? 'Conectando ao Google…'
                       : 'Entrar ou criar conta com Google'}
                   </button>
                   <p className="text-center text-[11px] text-[#6b4c43]">
@@ -819,7 +821,7 @@ export function AuthScreen({
                   className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                 >
                   <Lock className="h-4 w-4" />
-                  {loading ? 'Entrando...' : 'Entrar com E-mail e Senha'}
+                  {loading ? 'Entrando…' : 'Entrar com E-mail e Senha'}
                 </button>
               </form>
 
@@ -938,7 +940,7 @@ export function AuthScreen({
                   >
                     <UserPlus className="h-4 w-4" />
                     {loading
-                      ? 'Enviando código...'
+                      ? 'Enviando código…'
                       : signupCooldown > 0
                         ? `Aguarde ${signupCooldown}s para solicitar código`
                         : 'Solicitar Cadastro e Enviar Código'}
@@ -972,7 +974,7 @@ export function AuthScreen({
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {loading ? 'Validando...' : 'Validar código e confirmar cadastro'}
+                    {loading ? 'Validando…' : 'Validar código e confirmar cadastro'}
                   </button>
                   <div className="flex flex-col gap-1.5 pt-1">
                     <button
@@ -1043,7 +1045,7 @@ export function AuthScreen({
                   >
                     <Mail className="h-4 w-4" />
                     {loading
-                      ? 'Verificando e enviando link...'
+                      ? 'Verificando e enviando link…'
                       : recoveryCooldown > 0
                         ? `Aguarde ${recoveryCooldown}s para solicitar`
                         : 'Enviar link de recuperação por e-mail'}
@@ -1144,7 +1146,7 @@ export function AuthScreen({
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#9e321c] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
                   >
                     <KeyRound className="h-4 w-4" />
-                    {loading ? 'Validando...' : 'Validar código e salvar nova senha'}
+                    {loading ? 'Validando…' : 'Validar código e salvar nova senha'}
                   </button>
                   <div className="flex flex-col gap-1.5 pt-1">
                     <button
