@@ -41,17 +41,72 @@ export function parsePtBrCurrencyToCents(raw: string): number | null {
   return null;
 }
 
+export interface PdfTextItemLike {
+  str?: string;
+  transform?: number[];
+}
+
+/**
+ * Reconstrói o texto da página na ordem visual de leitura (de cima para baixo,
+ * da esquerda para a direita), corrigindo PDFs cujos streams internos gravam
+ * colunas invertidas (ex.: valor "R$ 7.727,30" antes de "Total no período").
+ */
+export function reconstructVisualPageText(items: ReadonlyArray<PdfTextItemLike>): string {
+  const lines: Array<{ y: number; cells: Array<{ x: number; text: string }> }> = [];
+
+  for (const item of items) {
+    const raw = typeof item.str === 'string' ? item.str : '';
+    const text = normalizePdfText(raw);
+    if (!text) continue;
+    const x = Array.isArray(item.transform) ? (item.transform[4] ?? 0) : 0;
+    const y = Array.isArray(item.transform) ? (item.transform[5] ?? 0) : 0;
+
+    const existingLine = lines.find((line) => Math.abs(line.y - y) <= 3.5);
+    if (existingLine) {
+      existingLine.cells.push({ x, text });
+    } else {
+      lines.push({ y, cells: [{ x, text }] });
+    }
+  }
+
+  lines.sort((a, b) => b.y - a.y);
+
+  return lines
+    .map((line) =>
+      line.cells
+        .sort((a, b) => a.x - b.x)
+        .map((c) => c.text)
+        .join(' '),
+    )
+    .join('\n');
+}
+
 export function extractTotalNoPeriodoFromText(rawText: string): number | null {
   const normalized = normalizePdfText(rawText);
   // Prioriza o padrão exato do extrato TheosPix ("Total no período R$ 7.727,30")
-  const regex = /total\s+no\s+per[ií]odo\s*(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*(?:,\d{2})|-?\d+(?:,\d{2}))/gi;
+  const forwardRegex =
+    /total\s+no\s+per[ií]odo\s*(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*(?:,\d{2})|-?\d+(?:,\d{2}))/gi;
   let lastMatch: RegExpExecArray | null = null;
   let current: RegExpExecArray | null;
-  while ((current = regex.exec(normalized)) !== null) {
+  while ((current = forwardRegex.exec(normalized)) !== null) {
     lastMatch = current;
   }
-  if (!lastMatch) return null;
-  return parsePtBrCurrencyToCents(lastMatch[1]);
+  if (lastMatch) {
+    return parsePtBrCurrencyToCents(lastMatch[1]);
+  }
+
+  // Fallback caso o texto chegue sem ordenação de coordenadas (valor antes do rótulo)
+  const reverseRegex =
+    /(?:R\$\s*)?(-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2})\s+total\s+no\s+per[ií]odo/gi;
+  let lastReverse: RegExpExecArray | null = null;
+  while ((current = reverseRegex.exec(normalized)) !== null) {
+    lastReverse = current;
+  }
+  if (lastReverse) {
+    return parsePtBrCurrencyToCents(lastReverse[1]);
+  }
+
+  return null;
 }
 
 export function extractPeriodoFromText(rawText: string): string {
@@ -149,9 +204,9 @@ export async function parsePixStatementPdf(file: File): Promise<ParsedPixPdfResu
     const extractPageText = async (pageNum: number): Promise<string> => {
       const page = await pdf.getPage(pageNum);
       const content = await page.getTextContent();
-      return content.items
-        .map((item) => ('str' in item ? item.str : ''))
-        .join(' ');
+      return reconstructVisualPageText(
+        content.items as ReadonlyArray<PdfTextItemLike>,
+      );
     };
 
     const firstPageText = await extractPageText(1);
