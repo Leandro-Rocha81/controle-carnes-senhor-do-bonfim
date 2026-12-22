@@ -269,7 +269,7 @@ export function App() {
 
   // Carrega resumo público agregado via RPC quando usuário anônimo abre ?publico=1 com Supabase ativo
   useEffect(() => {
-    if (!publicMode || !isSupabaseConfigured || !supabase || sessionEmail) return;
+    if (SITE_IN_MAINTENANCE || !publicMode || !isSupabaseConfigured || !supabase || sessionEmail) return;
     void supabase.rpc('get_resumo_publico', { p_slug: 'energia-solar-ar' }).then(({ data }) => {
       if (!data || !data.habilitado) return;
       const base = createInitialSnapshot();

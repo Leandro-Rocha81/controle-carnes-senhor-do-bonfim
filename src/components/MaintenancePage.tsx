@@ -110,20 +110,20 @@ export function MaintenancePage({
             </h1>
 
             <p className="mt-2.5 max-w-md text-sm leading-relaxed text-[#6b4c43]">
-              Nossa equipe está aplicando melhorias de usabilidade, responsividade em celulares e
-              tablets e aprimoramentos no controle de carnês. Assim que finalizarmos, o sistema
-              voltará ao ar normalmente.
+              Nossa equipe está realizando atualizações estruturais de transparência, segurança,
+              conciliação financeira e geração de relatórios. Assim que concluirmos os testes, o
+              sistema voltará ao ar normalmente.
             </p>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-[#eadfd3] bg-[#faf6f0] p-4 text-xs text-[#742010] sm:grid-cols-2">
             <div className="flex items-start gap-2">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#d6942a]" />
-              <span>Aprimoramento visual, painéis e experiência mobile</span>
+              <span>Novos recursos de transparência, conciliação e auditoria</span>
             </div>
             <div className="flex items-start gap-2">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#9e321c]" />
-              <span>Acesso temporariamente restrito ao Superadministrador</span>
+              <span>Alterações temporariamente bloqueadas para proteção dos dados</span>
             </div>
           </div>
 
@@ -137,7 +137,7 @@ export function MaintenancePage({
                 <button
                   type="button"
                   onClick={() => void onLogoutBlocked()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   Sair / Entrar como Superadmin
@@ -151,7 +151,7 @@ export function MaintenancePage({
               <button
                 type="button"
                 onClick={onOpenSuperadminLogin}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-[#faf6f0] px-4 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-[#faf6f0] px-4 py-2 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc]"
               >
                 <ShieldCheck className="h-4 w-4 text-[#9e321c]" />
                 Acesso exclusivo do Superadministrador
