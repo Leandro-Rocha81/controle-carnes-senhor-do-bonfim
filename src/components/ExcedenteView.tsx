@@ -1,21 +1,29 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownCircle,
   ArrowUpCircle,
   CheckCircle2,
+  Edit3,
   FileUp,
   History,
   Landmark,
   Loader2,
+  Plus,
   Scale,
+  Trash2,
+  X,
 } from 'lucide-react';
 import {
   ConciliacaoPix,
   ExcedentePix,
   ResumoGeralComputado,
 } from '../types/domain';
-import { formatCurrency, formatDateBR } from '../utils/formatters';
+import type {
+  CreateExcedenteInput,
+  UpdateExcedenteInput,
+} from '../services/repository';
+import { formatCurrency, formatDateBR, todayISO } from '../utils/formatters';
 import {
   ParsedPixPdfResult,
   fromCents,
@@ -23,6 +31,7 @@ import {
   reconcilePixBalanceCents,
   toCents,
 } from '../utils/pixPdfParser';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ExcedenteViewProps {
   excedentes: ExcedentePix[];
@@ -40,6 +49,9 @@ interface ExcedenteViewProps {
     diferenca: number;
     valorExtrato: number;
   }>;
+  onCreateExcedente?: (input: CreateExcedenteInput) => Promise<void>;
+  onUpdateExcedente?: (id: string, input: UpdateExcedenteInput) => Promise<void>;
+  onDeleteExcedente?: (id: string) => Promise<void>;
   onNotify?: (msg: string, tone?: 'success' | 'warning' | 'error') => void;
 }
 
@@ -49,6 +61,9 @@ export function ExcedenteView({
   resumo,
   readOnly = false,
   onReconcilePix,
+  onCreateExcedente,
+  onUpdateExcedente,
+  onDeleteExcedente,
   onNotify,
 }: ExcedenteViewProps) {
   const [parsing, setParsing] = useState(false);
@@ -56,6 +71,125 @@ export function ExcedenteView({
   const [error, setError] = useState('');
   const [obs, setObs] = useState('');
   const [preview, setPreview] = useState<ParsedPixPdfResult | null>(null);
+
+  // Estado: Lançamento manual
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manData, setManData] = useState(todayISO());
+  const [manTipo, setManTipo] = useState<'entrada' | 'saida'>('entrada');
+  const [manValor, setManValor] = useState('');
+  const [manMotivo, setManMotivo] = useState('');
+  const [manObs, setManObs] = useState('');
+  const [manSaving, setManSaving] = useState(false);
+  const [manError, setManError] = useState('');
+
+  // Estado: Edição de registro existente
+  const [editingItem, setEditingItem] = useState<ExcedentePix | null>(null);
+  const [editData, setEditData] = useState('');
+  const [editTipo, setEditTipo] = useState<'entrada' | 'saida'>('entrada');
+  const [editValor, setEditValor] = useState('');
+  const [editMotivo, setEditMotivo] = useState('');
+  const [editObs, setEditObs] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  // Estado: Exclusão com confirmação in-app
+  const [deleteTarget, setDeleteTarget] = useState<ExcedentePix | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!editingItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !editSaving) setEditingItem(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingItem, editSaving]);
+
+  const handleSubmitManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onCreateExcedente || readOnly) return;
+    const val = Number(manValor.replace(',', '.'));
+    if (!Number.isFinite(val) || val <= 0) {
+      setManError('Informe um valor válido maior que zero.');
+      return;
+    }
+    if (!manMotivo.trim()) {
+      setManError('Informe o motivo do lançamento.');
+      return;
+    }
+    setManSaving(true);
+    setManError('');
+    try {
+      await onCreateExcedente({
+        dataAjuste: manData || todayISO(),
+        tipoAjuste: manTipo,
+        valor: val,
+        motivo: manMotivo.trim(),
+        observacoes: manObs.trim(),
+      });
+      setManValor('');
+      setManMotivo('');
+      setManObs('');
+      setShowManualForm(false);
+    } catch (err) {
+      setManError(err instanceof Error ? err.message : 'Erro ao registrar lançamento manual.');
+    } finally {
+      setManSaving(false);
+    }
+  };
+
+  const openEditModal = (item: ExcedentePix) => {
+    setEditingItem(item);
+    setEditData(item.dataAjuste);
+    setEditTipo(item.tipoAjuste);
+    setEditValor(String(item.valor));
+    setEditMotivo(item.motivo);
+    setEditObs(item.observacoes);
+    setEditError('');
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem || !onUpdateExcedente || readOnly) return;
+    const val = Number(editValor.replace(',', '.'));
+    if (!Number.isFinite(val) || val <= 0) {
+      setEditError('Informe um valor válido maior que zero.');
+      return;
+    }
+    if (!editMotivo.trim()) {
+      setEditError('Informe o motivo do lançamento.');
+      return;
+    }
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await onUpdateExcedente(editingItem.id, {
+        dataAjuste: editData || editingItem.dataAjuste,
+        tipoAjuste: editTipo,
+        valor: val,
+        motivo: editMotivo.trim(),
+        observacoes: editObs.trim(),
+      });
+      setEditingItem(null);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Erro ao salvar alteração.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !onDeleteExcedente || readOnly) return;
+    setDeleting(true);
+    try {
+      await onDeleteExcedente(deleteTarget.id);
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Erro ao excluir lançamento.', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const decision = useMemo(() => {
     if (!preview) return null;
@@ -331,11 +465,124 @@ export function ExcedenteView({
         </section>
       )}
 
-      {/* Listagem de Ajustes de Excedente */}
-      <section className="rounded-2xl border border-[#eadfd3] bg-white p-5 space-y-3">
-        <h3 className="text-sm font-bold text-[#742010]">
-          Lançamentos de Excedente e Ajustes ({excedentes.length})
-        </h3>
+      {/* Listagem de Ajustes de Excedente + Lançamento Manual */}
+      <section className="rounded-2xl border border-[#eadfd3] bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-[#742010]">
+              Lançamentos de Excedente e Ajustes ({excedentes.length})
+            </h3>
+            <p className="text-[11px] text-[#6b4c43]">
+              Registros gerados automaticamente via extrato PDF ou lançados manualmente
+            </p>
+          </div>
+          {!readOnly && onCreateExcedente && (
+            <button
+              type="button"
+              onClick={() => {
+                setManError('');
+                setShowManualForm((v) => !v);
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#742010]"
+            >
+              <Plus className="h-4 w-4" />
+              {showManualForm ? 'Ocultar formulário' : 'Lançar manualmente'}
+            </button>
+          )}
+        </div>
+
+        {!readOnly && onCreateExcedente && showManualForm && (
+          <form
+            onSubmit={handleSubmitManual}
+            className="anim-fade-in space-y-3 rounded-xl border border-[#d6942a]/60 bg-[#fdf6dc]/50 p-4 text-xs"
+          >
+            <div className="font-bold text-[#742010]">Novo lançamento manual de excedente</div>
+            {manError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                {manError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Tipo</label>
+                <select
+                  value={manTipo}
+                  onChange={(e) => setManTipo(e.target.value as 'entrada' | 'saida')}
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                >
+                  <option value="entrada">Entrada (+ somar ao Pix)</option>
+                  <option value="saida">Saída (- subtrair do Pix)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Valor (R$) *</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={manValor}
+                  onChange={(e) => setManValor(e.target.value)}
+                  placeholder="0,00"
+                  className="tabular-nums min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm font-semibold focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Data</label>
+                <input
+                  type="date"
+                  required
+                  value={manData}
+                  onChange={(e) => setManData(e.target.value)}
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Motivo *</label>
+                <input
+                  type="text"
+                  required
+                  value={manMotivo}
+                  onChange={(e) => setManMotivo(e.target.value)}
+                  placeholder="Ex.: Ajuste de saldo Pix avulso"
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">
+                  Observações (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={manObs}
+                  onChange={(e) => setManObs(e.target.value)}
+                  placeholder="Detalhe complementar para auditoria"
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={manSaving}
+                onClick={() => setShowManualForm(false)}
+                className="min-h-[42px] rounded-lg border border-[#d6c5b3] bg-white px-4 py-2 font-semibold text-[#4a2b24] hover:bg-[#faf6f0]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={manSaving}
+                className="min-h-[42px] rounded-lg bg-[#9e321c] px-4 py-2 font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+              >
+                {manSaving ? 'Salvando…' : 'Registrar lançamento'}
+              </button>
+            </div>
+          </form>
+        )}
+
         {excedentes.length === 0 ? (
           <p className="rounded-xl border border-dashed border-[#d6c5b3] bg-[#faf6f0] p-6 text-center text-xs text-[#6b4c43]">
             Nenhum ajuste de excedente registrado ainda.
@@ -345,7 +592,7 @@ export function ExcedenteView({
             {excedentes.map((ex) => (
               <div
                 key={ex.id}
-                className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -361,6 +608,9 @@ export function ExcedenteView({
                     >
                       {ex.tipoAjuste === 'entrada' ? 'Entrada (+)' : 'Saída / Correção (-)'}
                     </span>
+                    <span className="rounded-full border border-[#eadfd3] bg-[#faf6f0] px-2 py-0.5 text-[11px] font-medium text-[#6b4c43]">
+                      {ex.origem === 'manual' ? 'Manual' : 'Via PDF'}
+                    </span>
                     <span className="tabular-nums text-[#6b4c43]">
                       {formatDateBR(ex.dataAjuste)}
                     </span>
@@ -373,13 +623,41 @@ export function ExcedenteView({
                     Responsável: {ex.actorEmail || 'Tesouraria'}
                   </p>
                 </div>
-                <div
-                  className={`tabular-nums shrink-0 text-base font-bold ${
-                    ex.tipoAjuste === 'entrada' ? 'text-emerald-700' : 'text-rose-700'
-                  }`}
-                >
-                  {ex.tipoAjuste === 'entrada' ? '+' : '-'}
-                  {formatCurrency(ex.valor)}
+                <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+                  <div
+                    className={`tabular-nums text-base font-bold ${
+                      ex.tipoAjuste === 'entrada' ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {ex.tipoAjuste === 'entrada' ? '+' : '-'}
+                    {formatCurrency(ex.valor)}
+                  </div>
+                  {!readOnly && (onUpdateExcedente || onDeleteExcedente) && (
+                    <div className="flex items-center gap-1.5">
+                      {onUpdateExcedente && (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(ex)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                          title="Editar ajuste"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Editar
+                        </button>
+                      )}
+                      {onDeleteExcedente && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(ex)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                          title="Excluir ajuste"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -458,6 +736,136 @@ export function ExcedenteView({
           </div>
         )}
       </section>
+
+      {/* Modal de Edição de Excedente */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2b1410]/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !editSaving && setEditingItem(null)}
+        >
+          <div
+            className="anim-sheet-up sm:anim-modal-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-2xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-1.5 w-full bg-[#f2cb16]" />
+            <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
+              <div>
+                <h2 className="font-display text-lg font-bold">
+                  Editar Excedente — EXC-{String(editingItem.codigoSequencial).padStart(3, '0')}
+                </h2>
+                <p className="text-xs text-amber-100">
+                  Valor anterior: {editingItem.tipoAjuste === 'entrada' ? '+' : '-'}
+                  {formatCurrency(editingItem.valor)} (registrado no log)
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditingItem(null)}
+                className="rounded-lg p-1.5 hover:bg-white/10"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5 p-5 text-xs">
+              {editError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                  {editError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Tipo</label>
+                  <select
+                    value={editTipo}
+                    onChange={(e) => setEditTipo(e.target.value as 'entrada' | 'saida')}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="entrada">Entrada (+)</option>
+                    <option value="saida">Saída (-)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Valor (R$) *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={editValor}
+                    onChange={(e) => setEditValor(e.target.value)}
+                    className="tabular-nums min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm font-semibold focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={editData}
+                    onChange={(e) => setEditData(e.target.value)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Motivo *</label>
+                <input
+                  type="text"
+                  required
+                  value={editMotivo}
+                  onChange={(e) => setEditMotivo(e.target.value)}
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Observações</label>
+                <textarea
+                  rows={2}
+                  value={editObs}
+                  onChange={(e) => setEditObs(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={() => setEditingItem(null)}
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#d6c5b3] px-4 py-2 font-semibold text-[#4a2b24]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg bg-[#9e321c] px-4 py-2 font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  {editSaving ? 'Salvando…' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Excluir lançamento de excedente?"
+        description={
+          deleteTarget
+            ? `Tem certeza que deseja excluir EXC-${String(deleteTarget.codigoSequencial).padStart(3, '0')} (${deleteTarget.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(deleteTarget.valor)} — ${deleteTarget.motivo})? O saldo Pix e a meta serão recalculados imediatamente.`
+            : ''
+        }
+        confirmLabel="Sim, excluir"
+        tone="danger"
+        loading={deleting}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

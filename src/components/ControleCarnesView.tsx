@@ -30,6 +30,10 @@ import {
   formatCurrency,
   formatDateBR,
 } from '../utils/formatters';
+import type {
+  CreateExcedenteInput,
+  UpdateExcedenteInput,
+} from '../services/repository';
 import { StatusBadge } from './StatusBadge';
 import { LancamentosView } from './LancamentosView';
 import { ExcedenteView } from './ExcedenteView';
@@ -63,6 +67,9 @@ interface ControleCarnesViewProps {
     diferenca: number;
     valorExtrato: number;
   }>;
+  onCreateExcedente?: (input: CreateExcedenteInput) => Promise<void>;
+  onUpdateExcedente?: (id: string, input: UpdateExcedenteInput) => Promise<void>;
+  onDeleteExcedente?: (id: string) => Promise<void>;
   onNotify?: (msg: string, tone?: 'success' | 'warning' | 'error') => void;
   onNavigateContribuintes?: () => void;
   readOnly?: boolean;
@@ -97,6 +104,9 @@ export function ControleCarnesView({
   onDeleteLancamento,
   onAddCarnes,
   onReconcilePix,
+  onCreateExcedente,
+  onUpdateExcedente,
+  onDeleteExcedente,
   onNotify,
   onNavigateContribuintes,
   readOnly = false,
@@ -374,6 +384,9 @@ export function ControleCarnesView({
               throw new Error('Conciliação indisponível.');
             })
           }
+          onCreateExcedente={onCreateExcedente}
+          onUpdateExcedente={onUpdateExcedente}
+          onDeleteExcedente={onDeleteExcedente}
           onNotify={onNotify}
         />
       ) : currentSubTab === 'lancamentos' ? (

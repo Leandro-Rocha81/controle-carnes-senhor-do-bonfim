@@ -381,6 +381,259 @@ export async function reconcilePixWithPdf(
   };
 }
 
+export interface CreateExcedenteInput {
+  dataAjuste: string;
+  tipoAjuste: 'entrada' | 'saida';
+  valor: number;
+  motivo: string;
+  observacoes: string;
+}
+
+export interface UpdateExcedenteInput {
+  dataAjuste: string;
+  tipoAjuste: 'entrada' | 'saida';
+  valor: number;
+  motivo: string;
+  observacoes: string;
+}
+
+export async function createManualExcedente(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  input: CreateExcedenteInput,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  const valorCents = toCents(input.valor);
+  if (!Number.isFinite(valorCents) || valorCents <= 0) {
+    throw new Error('Informe um valor válido maior que zero.');
+  }
+  const motivo = input.motivo.trim();
+  if (!motivo) {
+    throw new Error('Informe o motivo do lançamento de excedente.');
+  }
+  const valor = fromCents(valorCents);
+  const obs = input.observacoes.trim();
+  const dataAjuste = input.dataAjuste || todayISO();
+
+  const estadoNovo = {
+    dataAjuste,
+    tipoAjuste: input.tipoAjuste,
+    valor,
+    motivo,
+    origem: 'manual' as const,
+    observacoes: obs,
+  };
+
+  if (useSupabase && supabase) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data: inserted, error } = await supabase
+      .from('excedentes_pix')
+      .insert({
+        campanha_id: current.campanha.id,
+        conciliacao_id: null,
+        data_ajuste: dataAjuste,
+        tipo_ajuste: input.tipoAjuste,
+        valor,
+        motivo,
+        origem: 'manual',
+        observacoes: obs,
+        criado_por: user?.id ?? null,
+        actor_email: actorEmail || user?.email || '',
+      })
+      .select('id')
+      .single();
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      modulo: 'Excedente Pix',
+      entidade: 'excedente_pix',
+      entidadeId: inserted?.id ?? current.campanha.id,
+      acao: 'NOVO_EXCEDENTE_MANUAL',
+      resumo: `Lançamento manual Excedente (${input.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(valor)}): ${motivo}`,
+      detalhes: { novo: estadoNovo },
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const nextSeq =
+    (current.excedentes ?? []).reduce((max, x) => Math.max(max, x.codigoSequencial), 0) + 1;
+  const created: ExcedentePix = {
+    id: makeUuid(),
+    campanhaId: current.campanha.id,
+    conciliacaoId: null,
+    codigoSequencial: nextSeq,
+    dataAjuste,
+    tipoAjuste: input.tipoAjuste,
+    valor,
+    motivo,
+    origem: 'manual',
+    observacoes: obs,
+    actorEmail,
+    createdAt: new Date().toISOString(),
+  };
+
+  const next: AppStateSnapshot = {
+    ...current,
+    excedentes: [created, ...(current.excedentes ?? [])],
+  };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    modulo: 'Excedente Pix',
+    entidade: 'excedente_pix',
+    entidadeId: created.id,
+    acao: 'NOVO_EXCEDENTE_MANUAL',
+    resumo: `Lançamento manual Excedente (${input.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(valor)}): ${motivo}`,
+    detalhes: { novo: estadoNovo },
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
+export async function updateExcedente(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  excedenteId: string,
+  input: UpdateExcedenteInput,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  const prev = (current.excedentes ?? []).find((x) => x.id === excedenteId);
+  if (!prev) throw new Error('Registro de excedente não encontrado.');
+
+  const valorCents = toCents(input.valor);
+  if (!Number.isFinite(valorCents) || valorCents <= 0) {
+    throw new Error('Informe um valor válido maior que zero.');
+  }
+  const motivo = input.motivo.trim();
+  if (!motivo) {
+    throw new Error('Informe o motivo do lançamento de excedente.');
+  }
+  const valor = fromCents(valorCents);
+  const obs = input.observacoes.trim();
+  const dataAjuste = input.dataAjuste || prev.dataAjuste;
+
+  const estadoAnterior = {
+    dataAjuste: prev.dataAjuste,
+    tipoAjuste: prev.tipoAjuste,
+    valor: prev.valor,
+    motivo: prev.motivo,
+    observacoes: prev.observacoes,
+  };
+  const estadoNovo = {
+    dataAjuste,
+    tipoAjuste: input.tipoAjuste,
+    valor,
+    motivo,
+    observacoes: obs,
+  };
+
+  if (useSupabase && supabase) {
+    const { error } = await supabase
+      .from('excedentes_pix')
+      .update({
+        data_ajuste: dataAjuste,
+        tipo_ajuste: input.tipoAjuste,
+        valor,
+        motivo,
+        observacoes: obs,
+      })
+      .eq('id', excedenteId);
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      modulo: 'Excedente Pix',
+      entidade: 'excedente_pix',
+      entidadeId: excedenteId,
+      acao: 'EDITAR_EXCEDENTE',
+      resumo: `Edição Excedente EXC-${String(prev.codigoSequencial).padStart(3, '0')}: ${prev.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(prev.valor)} → ${input.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(valor)}`,
+      detalhes: { anterior: estadoAnterior, novo: estadoNovo },
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    excedentes: (current.excedentes ?? []).map((x) =>
+      x.id === excedenteId ? { ...x, ...estadoNovo } : x,
+    ),
+  };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    modulo: 'Excedente Pix',
+    entidade: 'excedente_pix',
+    entidadeId: excedenteId,
+    acao: 'EDITAR_EXCEDENTE',
+    resumo: `Edição Excedente EXC-${String(prev.codigoSequencial).padStart(3, '0')}: ${prev.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(prev.valor)} → ${input.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(valor)}`,
+    detalhes: { anterior: estadoAnterior, novo: estadoNovo },
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
+export async function deleteExcedente(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  excedenteId: string,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  const target = (current.excedentes ?? []).find((x) => x.id === excedenteId);
+  if (!target) return current;
+
+  const estadoAnterior = {
+    codigoSequencial: target.codigoSequencial,
+    dataAjuste: target.dataAjuste,
+    tipoAjuste: target.tipoAjuste,
+    valor: target.valor,
+    motivo: target.motivo,
+    origem: target.origem,
+    observacoes: target.observacoes,
+  };
+
+  if (useSupabase && supabase) {
+    const { error } = await supabase
+      .from('excedentes_pix')
+      .delete()
+      .eq('id', excedenteId);
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      modulo: 'Excedente Pix',
+      entidade: 'excedente_pix',
+      entidadeId: excedenteId,
+      acao: 'EXCLUIR_EXCEDENTE',
+      resumo: `Exclusão Excedente EXC-${String(target.codigoSequencial).padStart(3, '0')} (${target.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(target.valor)}): ${target.motivo}`,
+      detalhes: { anterior: estadoAnterior },
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    excedentes: (current.excedentes ?? []).filter((x) => x.id !== excedenteId),
+  };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    modulo: 'Excedente Pix',
+    entidade: 'excedente_pix',
+    entidadeId: excedenteId,
+    acao: 'EXCLUIR_EXCEDENTE',
+    resumo: `Exclusão Excedente EXC-${String(target.codigoSequencial).padStart(3, '0')} (${target.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(target.valor)}): ${target.motivo}`,
+    detalhes: { anterior: estadoAnterior },
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
 export async function toggleExtraConferido(
   useSupabase: boolean,
   current: AppStateSnapshot,

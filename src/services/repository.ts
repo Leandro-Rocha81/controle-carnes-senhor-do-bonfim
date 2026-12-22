@@ -22,12 +22,20 @@ export {
   toggleLancamentoConferido,
   deleteLancamento,
 } from './repo/carnesRepo';
-export type { ReconcilePixInput, ReconcilePixResult } from './repo/extrasDespesasRepo';
+export type {
+  CreateExcedenteInput,
+  ReconcilePixInput,
+  ReconcilePixResult,
+  UpdateExcedenteInput,
+} from './repo/extrasDespesasRepo';
 export {
   createExtra,
+  createManualExcedente,
   updateExtra,
+  updateExcedente,
   toggleExtraConferido,
   deleteExtra,
+  deleteExcedente,
   createDespesa,
   deleteDespesa,
   reconcilePixWithPdf,

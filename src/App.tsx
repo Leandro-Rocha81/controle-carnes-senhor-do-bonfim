@@ -44,10 +44,12 @@ import {
 } from './services/localStore';
 import {
   CreateDespesaInput,
+  CreateExcedenteInput,
   CreateExtraInput,
   CreateLancamentoInput,
   ImportedExcelPayload,
   ReconcilePixInput,
+  UpdateExcedenteInput,
   UpdateExtraInput,
   UpdateLancamentoInput,
   addExtraCarnesBatch,
@@ -56,7 +58,9 @@ import {
   createDespesa,
   createExtra,
   createLancamentos,
+  createManualExcedente,
   deleteDespesa,
+  deleteExcedente,
   deleteExtra,
   deleteLancamento,
   fetchAppState,
@@ -66,6 +70,7 @@ import {
   removeContribuinteFromCarne,
   toggleExtraConferido,
   toggleLancamentoConferido,
+  updateExcedente,
   updateExtra,
   updateLancamento,
   updateCampanhaConfig,
@@ -682,6 +687,27 @@ export function App() {
       diferenca: result.diferenca,
       valorExtrato: result.valorExtrato,
     };
+  };
+
+  const handleCreateExcedente = async (input: CreateExcedenteInput) => {
+    if (isReadOnlyUser) return;
+    const next = await createManualExcedente(isSupabaseActive, snapshot, input, actor);
+    setSnapshot(next);
+    notify('Lançamento manual de excedente registrado com sucesso.');
+  };
+
+  const handleUpdateExcedente = async (id: string, input: UpdateExcedenteInput) => {
+    if (isReadOnlyUser) return;
+    const next = await updateExcedente(isSupabaseActive, snapshot, id, input, actor);
+    setSnapshot(next);
+    notify('Ajuste de excedente atualizado e registrado no log.');
+  };
+
+  const handleDeleteExcedente = async (id: string) => {
+    if (isReadOnlyUser) return;
+    const next = await deleteExcedente(isSupabaseActive, snapshot, id, actor);
+    setSnapshot(next);
+    notify('Lançamento de excedente excluído e saldo recalculado.', 'warning');
   };
 
   const handleToggleExtraConferido = async (id: string, conferido: boolean) => {
@@ -1520,6 +1546,9 @@ export function App() {
                   readOnly={isReadOnlyUser}
                   onAddCarnes={isReadOnlyUser ? undefined : handleAddCarnes}
                   onReconcilePix={isReadOnlyUser ? undefined : handleReconcilePix}
+                  onCreateExcedente={isReadOnlyUser ? undefined : handleCreateExcedente}
+                  onUpdateExcedente={isReadOnlyUser ? undefined : handleUpdateExcedente}
+                  onDeleteExcedente={isReadOnlyUser ? undefined : handleDeleteExcedente}
                   onNotify={notify}
                   onOpenBaixa={handleOpenBaixa}
                   onOpenNovoLancamento={() => handleOpenBaixa()}
