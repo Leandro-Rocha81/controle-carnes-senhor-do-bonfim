@@ -1,14 +1,18 @@
 import {
   AppStateSnapshot,
+  ConciliacaoPix,
   DespesaObra,
+  ExcedentePix,
   IngressoExtra,
 } from '../../types/domain';
 import { saveLocalSnapshot } from '../localStore';
 import { supabase } from '../supabaseClient';
-import { formatCurrency } from '../../utils/formatters';
+import { formatCurrency, todayISO } from '../../utils/formatters';
+import { fromCents, reconcilePixBalanceCents, toCents } from '../../utils/pixPdfParser';
 import {
   CreateDespesaInput,
   CreateExtraInput,
+  UpdateExtraInput,
   appendAudit,
   makeUuid,
   uploadComprovanteIfNeeded,
@@ -90,6 +94,291 @@ export async function createExtra(
   });
   saveLocalSnapshot(next);
   return next;
+}
+
+export async function updateExtra(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  extraId: string,
+  input: UpdateExtraInput,
+  actorEmail: string,
+): Promise<AppStateSnapshot> {
+  const prev = current.extras.find((e) => e.id === extraId);
+  if (!prev) throw new Error('Registro Extra-Carnê não encontrado.');
+
+  const estadoAnterior = {
+    dataEntrada: prev.dataEntrada,
+    origemCanal: prev.origemCanal,
+    doadorDescricao: prev.doadorDescricao,
+    valor: prev.valor,
+    formaRepasse: prev.formaRepasse,
+    recebidoPor: prev.recebidoPor,
+    comprovantePixId: prev.comprovantePixId,
+    conferidoTesouraria: prev.conferidoTesouraria,
+    observacoes: prev.observacoes,
+  };
+  const estadoNovo = {
+    dataEntrada: input.dataEntrada,
+    origemCanal: input.origemCanal,
+    doadorDescricao: input.doadorDescricao.trim(),
+    valor: input.valor,
+    formaRepasse: input.formaRepasse,
+    recebidoPor: input.recebidoPor.trim(),
+    comprovantePixId: input.comprovantePixId.trim(),
+    conferidoTesouraria: input.conferidoTesouraria,
+    observacoes: input.observacoes.trim(),
+  };
+
+  if (useSupabase && supabase) {
+    const { error } = await supabase
+      .from('ingressos_extra')
+      .update({
+        data_entrada: estadoNovo.dataEntrada,
+        origem_canal: estadoNovo.origemCanal,
+        doador_descricao: estadoNovo.doadorDescricao || null,
+        valor: estadoNovo.valor,
+        forma_repasse: estadoNovo.formaRepasse,
+        recebido_por: estadoNovo.recebidoPor || null,
+        comprovante_pix_id: estadoNovo.comprovantePixId || null,
+        conferido_tesouraria: estadoNovo.conferidoTesouraria,
+        observacoes: estadoNovo.observacoes || null,
+      })
+      .eq('id', extraId);
+    if (error) throw new Error(error.message);
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      modulo: 'Extra-Carnê',
+      entidade: 'extra',
+      entidadeId: extraId,
+      acao: 'EDITAR_EXTRA',
+      resumo: `Edição Extra-Carnê (${estadoNovo.origemCanal}): ${formatCurrency(prev.valor)} → ${formatCurrency(estadoNovo.valor)}`,
+      detalhes: {
+        anterior: estadoAnterior,
+        novo: estadoNovo,
+      },
+      actorEmail,
+    });
+    return fetchAppState(true);
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    extras: current.extras.map((e) =>
+      e.id === extraId ? { ...e, ...estadoNovo } : e,
+    ),
+  };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    modulo: 'Extra-Carnê',
+    entidade: 'extra',
+    entidadeId: extraId,
+    acao: 'EDITAR_EXTRA',
+    resumo: `Edição Extra-Carnê (${estadoNovo.origemCanal}): ${formatCurrency(prev.valor)} → ${formatCurrency(estadoNovo.valor)}`,
+    detalhes: {
+      anterior: estadoAnterior,
+      novo: estadoNovo,
+    },
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return next;
+}
+
+export interface ReconcilePixInput {
+  arquivoNome: string;
+  periodoExtrato: string;
+  valorExtrato: number;
+  sistemaPixAtual: number;
+  observacoes?: string;
+}
+
+export interface ReconcilePixResult {
+  snapshot: AppStateSnapshot;
+  tipoAjuste: 'entrada' | 'saida' | 'conciliado';
+  diferenca: number;
+  valorExtrato: number;
+  valorAnteriorSistema: number;
+}
+
+export async function reconcilePixWithPdf(
+  useSupabase: boolean,
+  current: AppStateSnapshot,
+  input: ReconcilePixInput,
+  actorEmail: string,
+): Promise<ReconcilePixResult> {
+  const decision = reconcilePixBalanceCents(
+    toCents(input.sistemaPixAtual),
+    toCents(input.valorExtrato),
+  );
+  const valorExtrato = fromCents(decision.extratoTotalCents);
+  const valorAnteriorSistema = fromCents(decision.sistemaPixCents);
+  const diferenca = fromCents(decision.diferencaCents);
+  const absAjuste = fromCents(decision.valorAjusteAbsCents);
+  const motivo =
+    decision.tipoAjuste === 'entrada'
+      ? `Ajuste positivo via extrato PDF Pix (${input.arquivoNome}${input.periodoExtrato ? ` · ${input.periodoExtrato}` : ''})`
+      : decision.tipoAjuste === 'saida'
+        ? `Ajuste de correção (saída) via extrato PDF Pix (${input.arquivoNome}${input.periodoExtrato ? ` · ${input.periodoExtrato}` : ''})`
+        : 'Saldo já conciliado com o extrato PDF Pix';
+
+  const obs = input.observacoes?.trim() ?? '';
+
+  if (useSupabase && supabase) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    const { data: concRow, error: concErr } = await supabase
+      .from('conciliacoes_pix')
+      .insert({
+        campanha_id: current.campanha.id,
+        arquivo_nome: input.arquivoNome,
+        periodo_extrato: input.periodoExtrato,
+        valor_extrato: valorExtrato,
+        valor_anterior_sistema: valorAnteriorSistema,
+        diferenca,
+        tipo_ajuste: decision.tipoAjuste,
+        observacoes: obs,
+        usuario_id: user?.id ?? null,
+        usuario_email: actorEmail || user?.email || '',
+      })
+      .select('id')
+      .single();
+
+    if (concErr) throw new Error(concErr.message);
+
+    if (decision.tipoAjuste !== 'conciliado') {
+      const { error: excErr } = await supabase.from('excedentes_pix').insert({
+        campanha_id: current.campanha.id,
+        conciliacao_id: concRow.id,
+        data_ajuste: todayISO(),
+        tipo_ajuste: decision.tipoAjuste,
+        valor: absAjuste,
+        motivo,
+        origem: 'conciliacao_pdf',
+        observacoes: obs,
+        criado_por: user?.id ?? null,
+        actor_email: actorEmail || user?.email || '',
+      });
+      if (excErr) throw new Error(excErr.message);
+    }
+
+    await appendAudit(true, current, {
+      campanhaId: current.campanha.id,
+      modulo: 'Excedente Pix',
+      entidade: 'conciliacao_pix',
+      entidadeId: concRow.id,
+      acao:
+        decision.tipoAjuste === 'conciliado'
+          ? 'CONCILIACAO_PDF_OK'
+          : decision.tipoAjuste === 'entrada'
+            ? 'CONCILIACAO_PDF_ENTRADA'
+            : 'CONCILIACAO_PDF_SAIDA',
+      resumo:
+        decision.tipoAjuste === 'conciliado'
+          ? `Conciliação PDF Pix (${input.arquivoNome}): saldo já conferia em ${formatCurrency(valorExtrato)}`
+          : `Conciliação PDF Pix (${input.arquivoNome}): ${formatCurrency(valorAnteriorSistema)} → ${formatCurrency(valorExtrato)} (ajuste ${decision.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(absAjuste)})`,
+      detalhes: {
+        anterior: { saldoPix: valorAnteriorSistema },
+        novo: {
+          saldoPix: valorExtrato,
+          diferenca,
+          tipoAjuste: decision.tipoAjuste,
+          arquivo: input.arquivoNome,
+          periodo: input.periodoExtrato,
+        },
+      },
+      actorEmail,
+    });
+
+    const refreshed = await fetchAppState(true);
+    return {
+      snapshot: refreshed,
+      tipoAjuste: decision.tipoAjuste,
+      diferenca,
+      valorExtrato,
+      valorAnteriorSistema,
+    };
+  }
+
+  const concId = makeUuid();
+  const concItem: ConciliacaoPix = {
+    id: concId,
+    campanhaId: current.campanha.id,
+    dataConciliacao: new Date().toISOString(),
+    arquivoNome: input.arquivoNome,
+    periodoExtrato: input.periodoExtrato,
+    valorExtrato,
+    valorAnteriorSistema,
+    diferenca,
+    tipoAjuste: decision.tipoAjuste,
+    observacoes: obs,
+    usuarioEmail: actorEmail,
+    createdAt: new Date().toISOString(),
+  };
+
+  let nextExcedentes = [...(current.excedentes ?? [])];
+  if (decision.tipoAjuste !== 'conciliado') {
+    const nextSeq =
+      nextExcedentes.reduce((max, x) => Math.max(max, x.codigoSequencial), 0) + 1;
+    const excItem: ExcedentePix = {
+      id: makeUuid(),
+      campanhaId: current.campanha.id,
+      conciliacaoId: concId,
+      codigoSequencial: nextSeq,
+      dataAjuste: todayISO(),
+      tipoAjuste: decision.tipoAjuste,
+      valor: absAjuste,
+      motivo,
+      origem: 'conciliacao_pdf',
+      observacoes: obs,
+      actorEmail,
+      createdAt: new Date().toISOString(),
+    };
+    nextExcedentes = [excItem, ...nextExcedentes];
+  }
+
+  const next: AppStateSnapshot = {
+    ...current,
+    conciliacoes: [concItem, ...(current.conciliacoes ?? [])],
+    excedentes: nextExcedentes,
+  };
+  await appendAudit(false, next, {
+    campanhaId: current.campanha.id,
+    modulo: 'Excedente Pix',
+    entidade: 'conciliacao_pix',
+    entidadeId: concId,
+    acao:
+      decision.tipoAjuste === 'conciliado'
+        ? 'CONCILIACAO_PDF_OK'
+        : decision.tipoAjuste === 'entrada'
+          ? 'CONCILIACAO_PDF_ENTRADA'
+          : 'CONCILIACAO_PDF_SAIDA',
+    resumo:
+      decision.tipoAjuste === 'conciliado'
+        ? `Conciliação PDF Pix (${input.arquivoNome}): saldo já conferia em ${formatCurrency(valorExtrato)}`
+        : `Conciliação PDF Pix (${input.arquivoNome}): ${formatCurrency(valorAnteriorSistema)} → ${formatCurrency(valorExtrato)} (ajuste ${decision.tipoAjuste === 'entrada' ? '+' : '-'}${formatCurrency(absAjuste)})`,
+    detalhes: {
+      anterior: { saldoPix: valorAnteriorSistema },
+      novo: {
+        saldoPix: valorExtrato,
+        diferenca,
+        tipoAjuste: decision.tipoAjuste,
+        arquivo: input.arquivoNome,
+        periodo: input.periodoExtrato,
+      },
+    },
+    actorEmail,
+  });
+  saveLocalSnapshot(next);
+  return {
+    snapshot: next,
+    tipoAjuste: decision.tipoAjuste,
+    diferenca,
+    valorExtrato,
+    valorAnteriorSistema,
+  };
 }
 
 export async function toggleExtraConferido(

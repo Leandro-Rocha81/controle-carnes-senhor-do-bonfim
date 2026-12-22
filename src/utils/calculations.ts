@@ -7,6 +7,7 @@ import {
   CategoriaDespesa,
   DespesaCategoriaStat,
   DespesaObra,
+  ExcedentePix,
   FAIXAS_SUGERIDAS,
   FluxoCaixaMes,
   IngressoExtra,
@@ -152,24 +153,26 @@ export function computeResumoGeral(
   lancamentos: LancamentoCarne[],
   extras: IngressoExtra[],
   despesas: DespesaObra[],
+  excedentes: ExcedentePix[] = [],
 ): ResumoGeralComputado {
-  let carnesPix = 0;
-  let carnesDinheiro = 0;
-  let dinheiroPendenteConferencia = 0;
+  let carnesPixCents = 0;
+  let carnesDinheiroCents = 0;
+  let dinheiroPendenteCents = 0;
 
   for (const l of lancamentos) {
+    const cents = Math.round((l.valorPago + Number.EPSILON) * 100);
     if (l.formaRepasse === 'Pix') {
-      carnesPix += l.valorPago;
+      carnesPixCents += cents;
     } else {
-      carnesDinheiro += l.valorPago;
+      carnesDinheiroCents += cents;
       if (!l.conferidoTesouraria) {
-        dinheiroPendenteConferencia += l.valorPago;
+        dinheiroPendenteCents += cents;
       }
     }
   }
 
-  let extraPix = 0;
-  let extraDinheiro = 0;
+  let extraPixCents = 0;
+  let extraDinheiroCents = 0;
   const canalMap = new Map<
     string,
     { qtd: number; pix: number; dinheiro: number; total: number }
@@ -179,12 +182,13 @@ export function computeResumoGeral(
   }
 
   for (const e of extras) {
+    const cents = Math.round((e.valor + Number.EPSILON) * 100);
     if (e.formaRepasse === 'Pix') {
-      extraPix += e.valor;
+      extraPixCents += cents;
     } else {
-      extraDinheiro += e.valor;
+      extraDinheiroCents += cents;
       if (!e.conferidoTesouraria) {
-        dinheiroPendenteConferencia += e.valor;
+        dinheiroPendenteCents += cents;
       }
     }
     const bucket = canalMap.get(e.origemCanal) ?? {
@@ -200,20 +204,35 @@ export function computeResumoGeral(
     canalMap.set(e.origemCanal, bucket);
   }
 
-  carnesPix = roundMoney(carnesPix);
-  carnesDinheiro = roundMoney(carnesDinheiro);
-  const carnesTotal = roundMoney(carnesPix + carnesDinheiro);
-  extraPix = roundMoney(extraPix);
-  extraDinheiro = roundMoney(extraDinheiro);
-  const extraTotal = roundMoney(extraPix + extraDinheiro);
-  const totalPixGeral = roundMoney(carnesPix + extraPix);
-  const totalDinheiroGeral = roundMoney(carnesDinheiro + extraDinheiro);
-  const totalGeralArrecadado = roundMoney(carnesTotal + extraTotal);
+  let excedenteEntradasCents = 0;
+  let excedenteSaidasCents = 0;
+  for (const ex of excedentes) {
+    const cents = Math.round((ex.valor + Number.EPSILON) * 100);
+    if (ex.tipoAjuste === 'entrada') excedenteEntradasCents += cents;
+    else excedenteSaidasCents += cents;
+  }
+  const excedenteLiquidoCents = excedenteEntradasCents - excedenteSaidasCents;
+
+  const carnesPix = carnesPixCents / 100;
+  const carnesDinheiro = carnesDinheiroCents / 100;
+  const carnesTotal = (carnesPixCents + carnesDinheiroCents) / 100;
+  const extraPix = extraPixCents / 100;
+  const extraDinheiro = extraDinheiroCents / 100;
+  const extraTotal = (extraPixCents + extraDinheiroCents) / 100;
+  const excedenteEntradas = excedenteEntradasCents / 100;
+  const excedenteSaidas = excedenteSaidasCents / 100;
+  const excedenteLiquido = excedenteLiquidoCents / 100;
+  const totalPixGeral = (carnesPixCents + extraPixCents + excedenteLiquidoCents) / 100;
+  const saldoContaPix = totalPixGeral;
+  const totalDinheiroGeral = (carnesDinheiroCents + extraDinheiroCents) / 100;
+  const totalGeralArrecadado =
+    (carnesPixCents + carnesDinheiroCents + extraPixCents + extraDinheiroCents + excedenteLiquidoCents) / 100;
   const totalDespesas = roundMoney(despesas.reduce((acc, d) => acc + d.valor, 0));
   const saldoLiquido = roundMoney(totalGeralArrecadado - totalDespesas);
   const metaValor = roundMoney(campanha.metaValor);
   const faltaParaMeta = roundMoney(Math.max(0, metaValor - totalGeralArrecadado));
-  const percentualMeta = metaValor > 0 ? totalGeralArrecadado / metaValor : 0;
+  const percentualMeta = metaValor > 0 ? Math.max(0, totalGeralArrecadado) / metaValor : 0;
+  const dinheiroPendenteConferencia = dinheiroPendenteCents / 100;
 
   const statusContagem: Record<StatusCategoria, number> = {
     quitado: 0,
@@ -336,6 +355,17 @@ export function computeResumoGeral(
     if (key) {
       const b = ensureMonth(key);
       b.totalDespesas = roundMoney(b.totalDespesas + d.valor);
+    }
+  }
+  for (const ex of excedentes) {
+    const key = extractMonthKey(ex.dataAjuste);
+    if (key) {
+      const b = ensureMonth(key);
+      if (ex.tipoAjuste === 'entrada') {
+        b.entradasExtras = roundMoney(b.entradasExtras + ex.valor);
+      } else {
+        b.totalDespesas = roundMoney(b.totalDespesas + ex.valor);
+      }
     }
   }
 
@@ -487,6 +517,10 @@ export function computeResumoGeral(
     extraTotal,
     totalPixGeral,
     totalDinheiroGeral,
+    excedenteEntradas,
+    excedenteSaidas,
+    excedenteLiquido,
+    saldoContaPix,
     totalGeralArrecadado,
     totalDespesas,
     saldoLiquido,

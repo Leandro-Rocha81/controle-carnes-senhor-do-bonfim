@@ -26,6 +26,7 @@ interface PainelResumoProps {
   onUpdateMeta: (novaMeta: number) => Promise<void>;
   onUpdateCampanha?: (patch: Partial<Campanha>) => Promise<void>;
   onExportWorkbook?: () => void;
+  onOpenExtratoPdf?: () => void;
   onNavigateCarnesWithFilter: (cat: StatusCategoria | 'todos') => void;
   onOpenPublicView: () => void;
 }
@@ -59,7 +60,7 @@ const STATUS_ROWS: Array<{
   {
     categoria: 'devolvido',
     label: 'Devolvido / Cancelado',
-    dotColor: 'bg-[#faf6f0]0',
+    dotColor: 'bg-[#8a6d63]',
   },
   {
     categoria: 'disponivel',
@@ -75,6 +76,7 @@ export function PainelResumo({
   onUpdateMeta,
   onUpdateCampanha,
   onExportWorkbook,
+  onOpenExtratoPdf,
   onNavigateCarnesWithFilter,
   onOpenPublicView,
 }: PainelResumoProps) {
@@ -197,6 +199,16 @@ export function PainelResumo({
                 >
                   <SlidersHorizontal className="h-4 w-4" />
                   Ajustar meta &amp; Pix
+                </button>
+              )}
+              {onOpenExtratoPdf && (
+                <button
+                  type="button"
+                  onClick={onOpenExtratoPdf}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/20"
+                >
+                  <Download className="h-4 w-4" />
+                  Extrato PDF
                 </button>
               )}
               {onExportWorkbook && (

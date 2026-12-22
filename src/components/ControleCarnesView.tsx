@@ -18,8 +18,11 @@ import {
 import {
   Campanha,
   CarneComputado,
+  ConciliacaoPix,
+  ExcedentePix,
   FAIXAS_SUGERIDAS,
   LancamentoCarne,
+  ResumoGeralComputado,
   StatusCategoria,
 } from '../types/domain';
 import {
@@ -29,15 +32,19 @@ import {
 } from '../utils/formatters';
 import { StatusBadge } from './StatusBadge';
 import { LancamentosView } from './LancamentosView';
+import { ExcedenteView } from './ExcedenteView';
 import { PageHeader } from './PageHeader';
 
 interface ControleCarnesViewProps {
   campanha: Campanha;
   carnes: CarneComputado[];
   lancamentos: LancamentoCarne[];
+  excedentes?: ExcedentePix[];
+  conciliacoes?: ConciliacaoPix[];
+  resumo?: ResumoGeralComputado;
   statusFilter: StatusCategoria | 'todos';
-  activeSubTab?: 'carnes' | 'lancamentos';
-  onSubTabChange?: (tab: 'carnes' | 'lancamentos') => void;
+  activeSubTab?: 'carnes' | 'lancamentos' | 'excedente';
+  onSubTabChange?: (tab: 'carnes' | 'lancamentos' | 'excedente') => void;
   onStatusFilterChange: (f: StatusCategoria | 'todos') => void;
   onOpenBaixa: (carneId: string, parcela?: number) => void;
   onOpenNovoLancamento?: () => void;
@@ -45,6 +52,18 @@ interface ControleCarnesViewProps {
   onEditLancamento?: (id: string) => void;
   onDeleteLancamento?: (id: string) => Promise<void>;
   onAddCarnes?: (quantidade: number) => Promise<void>;
+  onReconcilePix?: (payload: {
+    arquivoNome: string;
+    periodoExtrato: string;
+    valorExtrato: number;
+    sistemaPixAtual: number;
+    observacoes?: string;
+  }) => Promise<{
+    tipoAjuste: 'entrada' | 'saida' | 'conciliado';
+    diferenca: number;
+    valorExtrato: number;
+  }>;
+  onNotify?: (msg: string, tone?: 'success' | 'warning' | 'error') => void;
   onNavigateContribuintes?: () => void;
   readOnly?: boolean;
 }
@@ -64,6 +83,9 @@ export function ControleCarnesView({
   campanha,
   carnes,
   lancamentos,
+  excedentes = [],
+  conciliacoes = [],
+  resumo,
   statusFilter,
   activeSubTab,
   onSubTabChange,
@@ -74,12 +96,14 @@ export function ControleCarnesView({
   onEditLancamento,
   onDeleteLancamento,
   onAddCarnes,
+  onReconcilePix,
+  onNotify,
   onNavigateContribuintes,
   readOnly = false,
 }: ControleCarnesViewProps) {
-  const [localSubTab, setLocalSubTab] = useState<'carnes' | 'lancamentos'>('carnes');
+  const [localSubTab, setLocalSubTab] = useState<'carnes' | 'lancamentos' | 'excedente'>('carnes');
   const currentSubTab = activeSubTab ?? localSubTab;
-  const setSubTab = (tab: 'carnes' | 'lancamentos') => {
+  const setSubTab = (tab: 'carnes' | 'lancamentos' | 'excedente') => {
     setLocalSubTab(tab);
     onSubTabChange?.(tab);
   };
@@ -246,25 +270,31 @@ export function ControleCarnesView({
         title={
           currentSubTab === 'carnes'
             ? 'Controle dos Carnês'
-            : 'Lançamentos de Parcelas'
+            : currentSubTab === 'lancamentos'
+              ? 'Lançamentos de Parcelas'
+              : 'Excedente & Conciliação Pix'
         }
         badge={
           <span className="rounded-full border border-[#eadfd3] bg-[#faf6f0] px-2.5 py-0.5 text-[11px] font-semibold text-[#742010] tabular-nums">
             {currentSubTab === 'carnes'
               ? `${entreguesCount}/${carnes.length} entregues`
-              : `${lancamentos.length} registros`}
+              : currentSubTab === 'lancamentos'
+                ? `${lancamentos.length} registros`
+                : `${excedentes.length} ajustes`}
           </span>
         }
         subtitle={
           currentSubTab === 'lancamentos'
             ? 'Diário completo de parcelas recebidas e conciliação Pix vs. Dinheiro'
-            : readOnly
-              ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
-              : 'Clique em uma parcela em aberto para dar baixa ou abra a ficha para imprimir e conferir'
+            : currentSubTab === 'excedente'
+              ? 'Envie o extrato PDF da conta Pix (TheosPix) para conciliar automaticamente com precisão de centavos'
+              : readOnly
+                ? `Modo visualização: toque em um carnê para consultar ficha e histórico (${carnes.length} carnês no lote)`
+                : 'Clique em uma parcela em aberto para dar baixa ou abra a ficha para imprimir e conferir'
         }
         actions={
           <>
-            <div className="inline-flex rounded-lg border border-[#d6c5b3] bg-[#faf6f0] p-0.5">
+            <div className="inline-flex flex-wrap rounded-lg border border-[#d6c5b3] bg-[#faf6f0] p-0.5">
               <button
                 type="button"
                 onClick={() => setSubTab('carnes')}
@@ -288,6 +318,18 @@ export function ControleCarnesView({
               >
                 <ClipboardList className="h-3.5 w-3.5" />
                 Lançamentos ({lancamentos.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSubTab('excedente')}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  currentSubTab === 'excedente'
+                    ? 'bg-[#9e321c] text-white shadow-xs'
+                    : 'text-[#6b4c43] hover:text-[#742010]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Excedente ({excedentes.length})
               </button>
             </div>
 
@@ -320,7 +362,21 @@ export function ControleCarnesView({
         }
       />
 
-      {currentSubTab === 'lancamentos' ? (
+      {currentSubTab === 'excedente' && resumo ? (
+        <ExcedenteView
+          excedentes={excedentes}
+          conciliacoes={conciliacoes}
+          resumo={resumo}
+          readOnly={readOnly}
+          onReconcilePix={
+            onReconcilePix ??
+            (async () => {
+              throw new Error('Conciliação indisponível.');
+            })
+          }
+          onNotify={onNotify}
+        />
+      ) : currentSubTab === 'lancamentos' ? (
         <LancamentosView
           lancamentos={lancamentos}
           carnes={carnes}

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, Clock, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Check, CheckCircle2, Clock, Edit3, Plus, Trash2, X } from 'lucide-react';
 import {
   CANAIS_EXTRA,
   CATEGORIAS_DESPESA,
@@ -11,7 +11,7 @@ import {
   FormaRepasse,
   IngressoExtra,
 } from '../types/domain';
-import { CreateDespesaInput, CreateExtraInput } from '../services/repository';
+import { CreateDespesaInput, CreateExtraInput, UpdateExtraInput } from '../services/repository';
 import { formatCurrency, formatDateBR, formatExtraId, todayISO } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -21,6 +21,7 @@ interface ExtraCarneViewProps {
   isSupabaseMode: boolean;
   readOnly?: boolean;
   onCreateExtra: (input: CreateExtraInput) => Promise<void>;
+  onUpdateExtra?: (id: string, input: UpdateExtraInput) => Promise<void>;
   onToggleConferido: (id: string, conferido: boolean) => Promise<void>;
   onDeleteExtra: (id: string) => Promise<void>;
   onCreateDespesa?: (input: CreateDespesaInput) => Promise<void>;
@@ -33,6 +34,7 @@ export function ExtraCarneView({
   isSupabaseMode,
   readOnly = false,
   onCreateExtra,
+  onUpdateExtra,
   onToggleConferido,
   onDeleteExtra,
   onCreateDespesa,
@@ -65,6 +67,73 @@ export function ExtraCarneView({
     | null
   >(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
+
+  // Estado do modal de edição de registro Extra-Carnê
+  const [editingExtra, setEditingExtra] = useState<IngressoExtra | null>(null);
+  const [editData, setEditData] = useState('');
+  const [editCanal, setEditCanal] = useState<CanalExtra>('Caixinha da Igreja');
+  const [editDoador, setEditDoador] = useState('');
+  const [editValor, setEditValor] = useState('');
+  const [editRepasse, setEditRepasse] = useState<FormaRepasse>('Pix');
+  const [editRecebidoPor, setEditRecebidoPor] = useState('');
+  const [editPixId, setEditPixId] = useState('');
+  const [editConferido, setEditConferido] = useState(false);
+  const [editObs, setEditObs] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  useEffect(() => {
+    if (!editingExtra) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !editSaving) setEditingExtra(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editingExtra, editSaving]);
+
+  const openEditExtra = (item: IngressoExtra) => {
+    setEditingExtra(item);
+    setEditData(item.dataEntrada);
+    setEditCanal(item.origemCanal);
+    setEditDoador(item.doadorDescricao);
+    setEditValor(String(item.valor));
+    setEditRepasse(item.formaRepasse);
+    setEditRecebidoPor(item.recebidoPor);
+    setEditPixId(item.comprovantePixId);
+    setEditConferido(item.conferidoTesouraria);
+    setEditObs(item.observacoes);
+    setEditError('');
+  };
+
+  const handleSaveEditExtra = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExtra || !onUpdateExtra || readOnly) return;
+    const parsedVal = Number(editValor.replace(',', '.'));
+    if (!Number.isFinite(parsedVal) || parsedVal <= 0) {
+      setEditError('Informe um valor válido maior que zero.');
+      return;
+    }
+    setEditSaving(true);
+    setEditError('');
+    try {
+      await onUpdateExtra(editingExtra.id, {
+        dataEntrada: editData,
+        origemCanal: editCanal,
+        doadorDescricao: editDoador.trim(),
+        valor: parsedVal,
+        formaRepasse: editRepasse,
+        recebidoPor: editRecebidoPor.trim(),
+        comprovantePixId: editPixId.trim(),
+        conferidoTesouraria: editConferido,
+        observacoes: editObs.trim(),
+      });
+      setEditingExtra(null);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Erro ao atualizar registro.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!confirmTarget) return;
@@ -687,14 +756,27 @@ export function ExtraCarneView({
                       )}
                     </button>
                     {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
-                        className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
-                        title="Excluir ingresso"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        {onUpdateExtra && (
+                          <button
+                            type="button"
+                            onClick={() => openEditExtra(e)}
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                            title="Editar ingresso"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            Editar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
+                          className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
+                          title="Excluir ingresso"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -784,15 +866,28 @@ export function ExtraCarneView({
                       </button>
                     </td>
                     {!readOnly && (
-                      <td className="px-3 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
-                          className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
-                          title="Excluir ingresso"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {onUpdateExtra && (
+                            <button
+                              type="button"
+                              onClick={() => openEditExtra(e)}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#d6c5b3] bg-white px-2 py-1 text-[11px] font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                              title="Editar ingresso"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                              Editar
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setConfirmTarget({ kind: 'extra', item: e })}
+                            className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
+                            title="Excluir ingresso"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -803,6 +898,162 @@ export function ExtraCarneView({
           </div>
         </div>
       </>
+      )}
+
+      {editingExtra && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#2b1410]/50 p-0 backdrop-blur-[1px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !editSaving && setEditingExtra(null)}
+        >
+          <div
+            className="anim-sheet-up sm:anim-modal-in max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#eadfd3] bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-2xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-1.5 w-full bg-[#f2cb16]" />
+            <div className="flex items-center justify-between bg-[#9e321c] px-5 py-4 text-white">
+              <div>
+                <h2 className="font-display text-lg font-bold">
+                  Editar Extra-Carnê — {formatExtraId(editingExtra.codigoSequencial)}
+                </h2>
+                <p className="text-xs text-amber-100">
+                  Valor anterior: {formatCurrency(editingExtra.valor)} (registrado no log)
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditingExtra(null)}
+                className="rounded-lg p-1.5 hover:bg-white/10"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditExtra} className="space-y-3.5 p-5 text-xs">
+              {editError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
+                  {editError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={editData}
+                    onChange={(e) => setEditData(e.target.value)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Valor (R$) *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={editValor}
+                    onChange={(e) => setEditValor(e.target.value)}
+                    className="tabular-nums min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm font-semibold focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Origem / Canal</label>
+                  <select
+                    value={editCanal}
+                    onChange={(e) => setEditCanal(e.target.value as CanalExtra)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                  >
+                    {CANAIS_EXTRA.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Forma de Repasse</label>
+                  <select
+                    value={editRepasse}
+                    onChange={(e) => setEditRepasse(e.target.value as FormaRepasse)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="Pix">Pix</option>
+                    <option value="Dinheiro">Dinheiro</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Doador / Descrição</label>
+                  <input
+                    type="text"
+                    value={editDoador}
+                    onChange={(e) => setEditDoador(e.target.value)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-[#4a2b24]">Recebido por</label>
+                  <input
+                    type="text"
+                    value={editRecebidoPor}
+                    onChange={(e) => setEditRecebidoPor(e.target.value)}
+                    className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">ID / Comprovante Pix</label>
+                <input
+                  type="text"
+                  value={editPixId}
+                  onChange={(e) => setEditPixId(e.target.value)}
+                  className="min-h-[42px] w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-semibold text-[#4a2b24]">Observações</label>
+                <textarea
+                  rows={2}
+                  value={editObs}
+                  onChange={(e) => setEditObs(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
+              </div>
+              <label className="flex items-center gap-2 font-medium text-[#4a2b24]">
+                <input
+                  type="checkbox"
+                  checked={editConferido}
+                  onChange={(e) => setEditConferido(e.target.checked)}
+                />
+                Conferido pela tesouraria
+              </label>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={editSaving}
+                  onClick={() => setEditingExtra(null)}
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg border border-[#d6c5b3] px-4 py-2 font-semibold text-[#4a2b24]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="min-h-[44px] sm:min-h-[38px] rounded-lg bg-[#9e321c] px-4 py-2 font-semibold text-white hover:bg-[#742010] disabled:opacity-50"
+                >
+                  {editSaving ? 'Salvando…' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       <ConfirmDialog

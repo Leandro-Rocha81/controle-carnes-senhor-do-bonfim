@@ -7,6 +7,7 @@ import {
   Clock,
   Coins,
   Eye,
+  History,
   KeyRound,
   LayoutDashboard,
   LogOut,
@@ -27,6 +28,7 @@ import {
   AppUserProfile,
   Campanha,
   Carne,
+  PublicoResumoSeguro,
   StatusCategoria,
 } from './types/domain';
 import {
@@ -45,8 +47,11 @@ import {
   CreateExtraInput,
   CreateLancamentoInput,
   ImportedExcelPayload,
+  ReconcilePixInput,
+  UpdateExtraInput,
   UpdateLancamentoInput,
   addExtraCarnesBatch,
+  appendAudit,
   applyImportedExcel,
   createDespesa,
   createExtra,
@@ -57,9 +62,11 @@ import {
   fetchAppState,
   fetchCurrentUserProfile,
   isEmailSuperadmin,
+  reconcilePixWithPdf,
   removeContribuinteFromCarne,
   toggleExtraConferido,
   toggleLancamentoConferido,
+  updateExtra,
   updateLancamento,
   updateCampanhaConfig,
   updateCarne,
@@ -70,6 +77,7 @@ import { ControleCarnesView } from './components/ControleCarnesView';
 import { LancamentoModal } from './components/LancamentoModal';
 import { AuthScreen } from './components/AuthScreen';
 import { MaintenancePage } from './components/MaintenancePage';
+import { ExtratoPdfModal } from './components/ExtratoPdfModal';
 
 const ContribuintesView = lazy(() =>
   import('./components/ContribuintesView').then((m) => ({ default: m.ContribuintesView })),
@@ -85,6 +93,9 @@ const AdministracaoView = lazy(() =>
 );
 const SuperadminView = lazy(() =>
   import('./components/SuperadminView').then((m) => ({ default: m.SuperadminView })),
+);
+const LogsView = lazy(() =>
+  import('./components/LogsView').then((m) => ({ default: m.LogsView })),
 );
 const PublicoView = lazy(() =>
   import('./components/PublicoView').then((m) => ({ default: m.PublicoView })),
@@ -105,13 +116,15 @@ type TabId =
   | 'extras'
   | 'assembleia'
   | 'superadmin'
+  | 'logs'
   | 'admin';
 
 type ToastTone = 'success' | 'warning' | 'error';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('resumo');
-  const [carnesSubTab, setCarnesSubTab] = useState<'carnes' | 'lancamentos'>('carnes');
+  const [carnesSubTab, setCarnesSubTab] = useState<'carnes' | 'lancamentos' | 'excedente'>('carnes');
+  const [extratoPdfOpen, setExtratoPdfOpen] = useState<boolean>(false);
   const [carnesStatusFilter, setCarnesStatusFilter] = useState<
     StatusCategoria | 'todos'
   >('todos');
@@ -129,10 +142,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<AppStateSnapshot>(() =>
     createInitialSnapshot(),
   );
-  const [publicData, setPublicData] = useState<{
-    campanha: Campanha;
-    resumo: ReturnType<typeof computeResumoGeral>;
-  } | null>(null);
+  const [publicData, setPublicData] = useState<PublicoResumoSeguro | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string>('');
   const [toast, setToast] = useState<{ msg: string; tone: ToastTone } | null>(null);
@@ -267,100 +277,26 @@ export function App() {
     };
   }, [loadState]);
 
-  // Carrega resumo público agregado via RPC quando usuário anônimo abre ?publico=1 com Supabase ativo
+  // Carrega resumo público PERCENTUAL via RPC (sem nenhum valor monetário em R$)
   useEffect(() => {
     if (SITE_IN_MAINTENANCE || !publicMode || !isSupabaseConfigured || !supabase || sessionEmail) return;
     void supabase.rpc('get_resumo_publico', { p_slug: 'energia-solar-ar' }).then(({ data }) => {
       if (!data || !data.habilitado) return;
-      const base = createInitialSnapshot();
-      const rawParoquia = String(data.campanha.paroquia_nome ?? '').trim();
-      const campanhaPub: Campanha = {
-        ...base.campanha,
-        nome: data.campanha.nome,
-        paroquiaNome:
-          !rawParoquia || rawParoquia === 'Paróquia Senhor do Bonfim'
-            ? 'Santuário Senhor do Bonfim'
-            : rawParoquia,
-        subtituloLocal: data.campanha.subtitulo_local ?? 'Alto do Cruzeiro - Feira - BA',
-        sloganCampanha:
-          data.campanha.slogan_campanha ??
-          'Sua fé move montanhas, sua partilha mantém de pé nossa igreja!',
-        metaValor: Number(data.campanha.meta_valor),
-        qtdCarnes: Number(data.campanha.qtd_carnes),
-        totalParcelas: Number(data.campanha.total_parcelas),
-        chavePixOficial: data.campanha.chave_pix_oficial ?? '',
-      };
-      const metaValor = campanhaPub.metaValor;
-      const totalGeral = Number(data.totais.geral_total);
-      const totalDespesas = Number(data.totais.despesas_total ?? 0);
-      const parcelasRaw = Array.isArray(data.parcelas) ? data.parcelas : [];
-      const canaisRaw = Array.isArray(data.canais_extra) ? data.canais_extra : [];
-
+      const rawParoquia = String(data.campanha?.paroquia_nome ?? '').trim();
       setPublicData({
-        campanha: campanhaPub,
-        resumo: {
-          metaValor,
-          faltaParaMeta: Math.max(0, metaValor - totalGeral),
-          percentualMeta: metaValor > 0 ? totalGeral / metaValor : 0,
-          carnesPix: Number(data.totais.carnes_pix),
-          carnesDinheiro: Number(data.totais.carnes_dinheiro),
-          carnesTotal: Number(data.totais.carnes_total),
-          extraPix: Number(data.totais.extra_pix),
-          extraDinheiro: Number(data.totais.extra_dinheiro),
-          extraTotal: Number(data.totais.extra_total),
-          totalPixGeral: Number(data.totais.geral_pix),
-          totalDinheiroGeral: Number(data.totais.geral_dinheiro),
-          totalGeralArrecadado: totalGeral,
-          totalDespesas,
-          saldoLiquido: totalGeral - totalDespesas,
-          dinheiroPendenteConferencia: 0,
-          carnesEntregues: Number(data.totais.carnes_entregues),
-          statusContagem: {
-            quitado: Number(data.status?.quitado ?? 0),
-            faltando_1: Number(data.status?.faltando_1 ?? 0),
-            parcial: Number(data.status?.parcial ?? 0),
-            sem_pagto: Number(data.status?.sem_pagto ?? 0),
-            atrasado: Number(data.status?.atrasado ?? 0),
-            devolvido: Number(data.status?.devolvido ?? 0),
-            disponivel: Number(data.status?.disponivel ?? 0),
-          },
-          extraPorCanal: canaisRaw.map(
-            (c: { canal: string; qtd: number; pix: number; dinheiro: number; total: number }) => ({
-              canal: c.canal as AppStateSnapshot['extras'][number]['origemCanal'],
-              qtd: Number(c.qtd),
-              pix: Number(c.pix),
-              dinheiro: Number(c.dinheiro),
-              total: Number(c.total),
-            }),
-          ),
-          distribuicaoFaixas: [],
-          arrecadacaoPorParcela: parcelasRaw.map(
-            (p: { parcela: number; qtd_pagas: number; total_valor: number }) => ({
-              parcela: Number(p.parcela),
-              label: `Parcela ${String(p.parcela).padStart(2, '0')}`,
-              qtdPagas: Number(p.qtd_pagas),
-              valorArrecadado: Number(p.total_valor),
-            }),
-          ),
-          fluxoCaixaMensal: [],
-          despesasPorCategoria: [],
-          projecaoMeta: {
-            mediaMensal3m: 0,
-            mesesConsiderados: 0,
-            mesesEstimadosRestantes: null,
-            dataEstimadaConclusao: null,
-            ritmoAceleradoMeses: null,
-            projecaoProximos3Meses: [],
-          },
-          saudeCobranca: {
-            carnesAtrasadosQtd: Number(data.status?.atrasado ?? 0),
-            carnesFaltando1Qtd: Number(data.status?.faltando_1 ?? 0),
-            potencialRecuperacaoAtrasados: 0,
-            potencialQuitacaoFaltando1: 0,
-            valorPrevistoCarteiraAtiva: 0,
-            taxaAdimplencia: 0,
-          },
+        habilitado: true,
+        campanha: {
+          nome: String(data.campanha?.nome ?? 'Campanha'),
+          paroquiaNome:
+            !rawParoquia || rawParoquia === 'Paróquia Senhor do Bonfim'
+              ? 'Santuário Senhor do Bonfim'
+              : rawParoquia,
+          subtituloLocal: String(data.campanha?.subtitulo_local ?? 'Alto do Cruzeiro - Feira - BA'),
+          sloganCampanha: String(data.campanha?.slogan_campanha ?? ''),
         },
+        percentualMeta: Number(data.percentual_meta ?? 0),
+        metaAtingida: Boolean(data.meta_atingida),
+        atualizadoEm: String(data.atualizado_em ?? new Date().toISOString()),
       });
     });
   }, [publicMode, sessionEmail]);
@@ -383,6 +319,7 @@ export function App() {
         snapshot.lancamentos,
         snapshot.extras,
         snapshot.despesas,
+        snapshot.excedentes ?? [],
       ),
     [snapshot, carnesComputados],
   );
@@ -476,6 +413,21 @@ export function App() {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'despesas_obra' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'excedentes_pix' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'conciliacoes_pix' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'carne_telefones' },
         refreshAllSilent,
       )
       .on(
@@ -715,6 +667,23 @@ export function App() {
     notify('Ingresso extra-carnê registrado com sucesso.');
   };
 
+  const handleUpdateExtra = async (id: string, input: UpdateExtraInput) => {
+    if (isReadOnlyUser) return;
+    const next = await updateExtra(isSupabaseActive, snapshot, id, input, actor);
+    setSnapshot(next);
+    notify('Registro extra-carnê atualizado e registrado no log.');
+  };
+
+  const handleReconcilePix = async (input: ReconcilePixInput) => {
+    const result = await reconcilePixWithPdf(isSupabaseActive, snapshot, input, actor);
+    setSnapshot(result.snapshot);
+    return {
+      tipoAjuste: result.tipoAjuste,
+      diferenca: result.diferenca,
+      valorExtrato: result.valorExtrato,
+    };
+  };
+
   const handleToggleExtraConferido = async (id: string, conferido: boolean) => {
     if (isReadOnlyUser) return;
     const next = await toggleExtraConferido(
@@ -851,8 +820,21 @@ export function App() {
   }
 
   if (publicMode) {
-    const pubCampanha = !sessionEmail && publicData ? publicData.campanha : snapshot.campanha;
-    const pubResumo = !sessionEmail && publicData ? publicData.resumo : resumo;
+    const pubPayload: PublicoResumoSeguro =
+      !sessionEmail && publicData
+        ? publicData
+        : {
+            habilitado: true,
+            campanha: {
+              nome: snapshot.campanha.nome,
+              paroquiaNome: snapshot.campanha.paroquiaNome,
+              subtituloLocal: snapshot.campanha.subtituloLocal ?? 'Alto do Cruzeiro - Feira - BA',
+              sloganCampanha: snapshot.campanha.sloganCampanha ?? '',
+            },
+            percentualMeta: Math.round(Math.max(0, resumo.percentualMeta) * 10000) / 100,
+            metaAtingida: resumo.percentualMeta >= 1,
+            atualizadoEm: new Date().toISOString(),
+          };
     return (
       <Suspense
         fallback={
@@ -862,8 +844,7 @@ export function App() {
         }
       >
         <PublicoView
-          campanha={pubCampanha}
-          resumo={pubResumo}
+          dados={pubPayload}
           isAuthenticated={Boolean(sessionEmail)}
           onBackToTreasury={() => setPublicMode(false)}
         />
@@ -1062,7 +1043,37 @@ export function App() {
             </div>
           </div>
         </div>
-        {recoveryModalJsx}
+        <ExtratoPdfModal
+        open={extratoPdfOpen}
+        snapshot={snapshot}
+        actorEmail={actor}
+        onClose={() => setExtratoPdfOpen(false)}
+        onNotify={notify}
+        onGenerated={async ({ dataInicial, dataFinal }) => {
+          const clone = { ...snapshot, auditLogs: [...snapshot.auditLogs] };
+          await appendAudit(isSupabaseActive, clone, {
+            campanhaId: snapshot.campanha.id,
+            modulo: 'Relatórios PDF',
+            entidade: 'relatorio_pdf',
+            entidadeId: snapshot.campanha.id,
+            acao: 'GERAR_EXTRATO_PDF',
+            resumo: `Extrato financeiro em PDF gerado (${dataInicial} a ${dataFinal})`,
+            detalhes: {
+              novo: { dataInicial, dataFinal },
+            },
+            actorEmail: actor,
+          });
+          if (isSupabaseActive) {
+            const refreshed = await fetchAppState(true);
+            setSnapshot(refreshed);
+          } else {
+            saveLocalSnapshot(clone);
+            setSnapshot(clone);
+          }
+        }}
+      />
+
+      {recoveryModalJsx}
       </div>
     );
   }
@@ -1080,6 +1091,7 @@ export function App() {
     ...(isSuperadmin
       ? [
           { id: 'superadmin' as const, label: 'Administrador', icon: ShieldCheck },
+          { id: 'logs' as const, label: 'Logs', icon: History },
           { id: 'admin' as const, label: 'Planilha & Supabase', icon: Settings },
         ]
       : []),
@@ -1470,6 +1482,7 @@ export function App() {
                         ),
                       );
                   }}
+                  onOpenExtratoPdf={() => setExtratoPdfOpen(true)}
                   onNavigateCarnesWithFilter={(cat) => {
                     setCarnesStatusFilter(cat);
                     setCarnesSubTab('carnes');
@@ -1497,12 +1510,17 @@ export function App() {
                   campanha={snapshot.campanha}
                   carnes={carnesComputados}
                   lancamentos={snapshot.lancamentos}
+                  excedentes={snapshot.excedentes ?? []}
+                  conciliacoes={snapshot.conciliacoes ?? []}
+                  resumo={resumo}
                   statusFilter={carnesStatusFilter}
                   activeSubTab={carnesSubTab}
                   onSubTabChange={setCarnesSubTab}
                   onStatusFilterChange={setCarnesStatusFilter}
                   readOnly={isReadOnlyUser}
                   onAddCarnes={isReadOnlyUser ? undefined : handleAddCarnes}
+                  onReconcilePix={isReadOnlyUser ? undefined : handleReconcilePix}
+                  onNotify={notify}
                   onOpenBaixa={handleOpenBaixa}
                   onOpenNovoLancamento={() => handleOpenBaixa()}
                   onToggleLancConferido={handleToggleLancConferido}
@@ -1519,6 +1537,7 @@ export function App() {
                   isSupabaseMode={isSupabaseActive}
                   readOnly={isReadOnlyUser}
                   onCreateExtra={handleCreateExtra}
+                  onUpdateExtra={isReadOnlyUser ? undefined : handleUpdateExtra}
                   onToggleConferido={handleToggleExtraConferido}
                   onDeleteExtra={handleDeleteExtra}
                   onCreateDespesa={handleCreateDespesa}
@@ -1549,6 +1568,10 @@ export function App() {
                   onResetLocal={() => setSnapshot(resetLocalSnapshot())}
                   onNotify={notify}
                 />
+              )}
+
+              {activeTab === 'logs' && isSuperadmin && (
+                <LogsView auditLogs={snapshot.auditLogs} />
               )}
 
               {activeTab === 'superadmin' && isSuperadmin && (
@@ -1720,6 +1743,36 @@ export function App() {
         onClose={() => setBaixaModalOpen(false)}
         onSubmit={handleCreateLancamentos}
         onUpdateLancamento={handleUpdateLancamento}
+      />
+
+      <ExtratoPdfModal
+        open={extratoPdfOpen}
+        snapshot={snapshot}
+        actorEmail={actor}
+        onClose={() => setExtratoPdfOpen(false)}
+        onNotify={notify}
+        onGenerated={async ({ dataInicial, dataFinal }) => {
+          const clone = { ...snapshot, auditLogs: [...snapshot.auditLogs] };
+          await appendAudit(isSupabaseActive, clone, {
+            campanhaId: snapshot.campanha.id,
+            modulo: 'Relatórios PDF',
+            entidade: 'relatorio_pdf',
+            entidadeId: snapshot.campanha.id,
+            acao: 'GERAR_EXTRATO_PDF',
+            resumo: `Extrato financeiro em PDF gerado (${dataInicial} a ${dataFinal})`,
+            detalhes: {
+              novo: { dataInicial, dataFinal },
+            },
+            actorEmail: actor,
+          });
+          if (isSupabaseActive) {
+            const refreshed = await fetchAppState(true);
+            setSnapshot(refreshed);
+          } else {
+            saveLocalSnapshot(clone);
+            setSnapshot(clone);
+          }
+        }}
       />
 
       {recoveryModalJsx}

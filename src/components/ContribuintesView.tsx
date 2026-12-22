@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Edit3,
   MessageCircle,
@@ -17,6 +19,7 @@ import {
   Campanha,
   Carne,
   CarneComputado,
+  CarneTelefone,
   FAIXAS_SUGERIDAS,
 } from '../types/domain';
 import {
@@ -46,6 +49,156 @@ type FiltroSituacao =
   | 'sem_pagto'
   | 'devolvido';
 
+interface DraftPhone {
+  id: string;
+  numero: string;
+  rotulo: string;
+  isPrincipal: boolean;
+}
+
+function makePhoneDraft(numero = '', rotulo = 'Principal', isPrincipal = false): DraftPhone {
+  return {
+    id: `draft-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    numero,
+    rotulo,
+    isPrincipal,
+  };
+}
+
+function getAllPhones(c: CarneComputado): CarneTelefone[] {
+  if (Array.isArray(c.telefones) && c.telefones.length > 0) return c.telefones;
+  if (c.telefone.trim()) {
+    return [
+      {
+        id: `legacy-${c.id}`,
+        campanhaId: c.campanhaId,
+        carneId: c.id,
+        numero: c.telefone.trim(),
+        rotulo: 'Principal',
+        isWhatsapp: true,
+        isPrincipal: true,
+        ordem: 0,
+      },
+    ];
+  }
+  return [];
+}
+
+function isPhoneValid(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 13;
+}
+
+function TelefonesEditor({
+  items,
+  onChange,
+}: {
+  items: DraftPhone[];
+  onChange: (next: DraftPhone[]) => void;
+}) {
+  const updateItem = (id: string, patch: Partial<DraftPhone>) => {
+    onChange(items.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+  const setPrincipal = (id: string) => {
+    onChange(items.map((p) => ({ ...p, isPrincipal: p.id === id })));
+  };
+  const removeItem = (id: string) => {
+    const rest = items.filter((p) => p.id !== id);
+    if (rest.length > 0 && !rest.some((p) => p.isPrincipal)) {
+      rest[0] = { ...rest[0], isPrincipal: true };
+    }
+    onChange(rest);
+  };
+  const addItem = () => {
+    onChange([
+      ...items,
+      makePhoneDraft('', `Contato ${items.length + 1}`, items.length === 0),
+    ]);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-[#2b1410]">
+          Telefones / WhatsApp ({items.filter((i) => i.numero.trim()).length})
+        </span>
+        <button
+          type="button"
+          onClick={addItem}
+          className="inline-flex items-center gap-1 rounded-md border border-[#d6942a] bg-[#fdf6dc] px-2.5 py-1 text-[11px] font-semibold text-[#742010] hover:bg-amber-100"
+        >
+          <Plus className="h-3 w-3" />
+          Adicionar número
+        </button>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-[#d6c5b3] bg-[#faf6f0] px-3 py-2 text-[11px] text-[#6b4c43]">
+          Nenhum número adicionado. Clique em &ldquo;Adicionar número&rdquo;.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {items.map((item) => {
+            const invalid = item.numero.trim().length > 0 && !isPhoneValid(item.numero);
+            return (
+              <div
+                key={item.id}
+                className="flex flex-col gap-1.5 rounded-lg border border-[#eadfd3] bg-[#faf6f0] p-2 sm:flex-row sm:items-center"
+              >
+                <input
+                  type="text"
+                  value={item.rotulo}
+                  onChange={(e) => updateItem(item.id, { rotulo: e.target.value })}
+                  placeholder="Rótulo (ex.: Principal)"
+                  className="min-h-[38px] w-full rounded-md border border-[#d6c5b3] bg-white px-2.5 py-1.5 text-xs focus:border-[#9e321c] focus:outline-none sm:w-32"
+                />
+                <input
+                  type="text"
+                  value={item.numero}
+                  onChange={(e) => updateItem(item.id, { numero: e.target.value })}
+                  placeholder="(75) 99999-0000"
+                  className={`tabular-nums min-h-[38px] flex-1 rounded-md border bg-white px-2.5 py-1.5 text-xs focus:outline-none ${
+                    invalid
+                      ? 'border-rose-400 focus:border-rose-600'
+                      : 'border-[#d6c5b3] focus:border-[#9e321c]'
+                  }`}
+                />
+                <div className="flex items-center justify-between gap-2 sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setPrincipal(item.id)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                      item.isPrincipal
+                        ? 'bg-[#9e321c] text-white'
+                        : 'border border-[#d6c5b3] bg-white text-[#6b4c43] hover:text-[#742010]'
+                    }`}
+                  >
+                    {item.isPrincipal ? 'Principal' : 'Tornar principal'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.id)}
+                    className="rounded-md p-1.5 text-[#8a6d63] hover:bg-rose-50 hover:text-rose-700"
+                    title="Remover número"
+                    aria-label="Remover número"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {invalid && (
+                  <span className="text-[11px] text-rose-700 sm:hidden">
+                    Informe DDD + número (10 ou 11 dígitos)
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ContribuintesView({
   campanha,
   carnes,
@@ -65,7 +218,10 @@ export function ContribuintesView({
     carnesDisponiveis[0]?.id ?? '',
   );
   const [nome, setNome] = useState('');
-  const [telefone, setTelefone] = useState('');
+  const [telefonesDraft, setTelefonesDraft] = useState<DraftPhone[]>([
+    makePhoneDraft('', 'Principal', true),
+  ]);
+  const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
   const [valorMensal, setValorMensal] = useState('50');
   const [dataEntrega, setDataEntrega] = useState(todayISO());
   const [observacoes, setObservacoes] = useState('');
@@ -80,7 +236,7 @@ export function ContribuintesView({
   // Edição completa em modal
   const [editing, setEditing] = useState<CarneComputado | null>(null);
   const [editNome, setEditNome] = useState('');
-  const [editTelefone, setEditTelefone] = useState('');
+  const [editTelefones, setEditTelefones] = useState<DraftPhone[]>([]);
   const [editValor, setEditValor] = useState('');
   const [editEntrega, setEditEntrega] = useState('');
   const [editStatus, setEditStatus] = useState('');
@@ -171,10 +327,12 @@ export function ContribuintesView({
       }
 
       if (q) {
+        const allPhones = getAllPhones(c);
         const hit =
           formatCarneNumber(c.numero).includes(q) ||
           c.contribuinteNome.toLowerCase().includes(q) ||
           c.telefone.toLowerCase().includes(q) ||
+          allPhones.some((p) => p.numero.toLowerCase().includes(q)) ||
           c.observacoes.toLowerCase().includes(q);
         if (!hit) return false;
       }
@@ -183,16 +341,53 @@ export function ContribuintesView({
     });
   }, [carnes, busca, filtroSituacao, faixaFilter]);
 
+  const handleCopyPhone = async (id: string, numero: string) => {
+    try {
+      await navigator.clipboard.writeText(numero);
+      setCopiedPhoneId(id);
+      window.setTimeout(() => setCopiedPhoneId(null), 1800);
+    } catch {
+      // ignora erro de clipboard em contexto não seguro
+    }
+  };
+
+  const toCarneTelefones = (carneId: string, drafts: DraftPhone[]): CarneTelefone[] => {
+    const valid = drafts
+      .map((d, idx) => ({
+        id: d.id.startsWith('draft-') ? '' : d.id,
+        campanhaId: campanha.id,
+        carneId,
+        numero: d.numero.trim(),
+        rotulo: d.rotulo.trim() || (idx === 0 ? 'Principal' : `Contato ${idx + 1}`),
+        isWhatsapp: true,
+        isPrincipal: d.isPrincipal,
+        ordem: idx,
+      }))
+      .filter((d) => Boolean(d.numero));
+    if (valid.length > 0 && !valid.some((d) => d.isPrincipal)) {
+      valid[0].isPrincipal = true;
+    }
+    return valid;
+  };
+
   const handleCadastrar = async (e: React.FormEvent, abrirBaixaDepois = false) => {
     e.preventDefault();
     if (readOnly || !selectedCarneId || !nome.trim()) return;
+    const filledPhones = telefonesDraft.filter((p) => p.numero.trim());
+    if (filledPhones.some((p) => !isPhoneValid(p.numero))) {
+      setFeedback('Verifique os números de WhatsApp: informe DDD + número (10 ou 11 dígitos).');
+      return;
+    }
     setSaving(true);
     setFeedback('');
     try {
       const parsedVal = Number(valorMensal.replace(',', '.'));
+      const telefones = toCarneTelefones(selectedCarneId, telefonesDraft);
+      const principal = telefones.find((t) => t.isPrincipal)?.numero ?? telefones[0]?.numero ?? '';
       await onSaveCarne(selectedCarneId, {
         contribuinteNome: nome.trim(),
-        telefone: telefone.trim(),
+        telefone: principal,
+        telefones,
         valorSugerido: Number.isFinite(parsedVal) && parsedVal > 0 ? parsedVal : null,
         dataEntrega: dataEntrega || todayISO(),
         statusManual: '',
@@ -201,7 +396,7 @@ export function ContribuintesView({
       const targetId = selectedCarneId;
       const targetNome = nome.trim();
       setNome('');
-      setTelefone('');
+      setTelefonesDraft([makePhoneDraft('', 'Principal', true)]);
       setObservacoes('');
       setFeedback(`Contribuinte "${targetNome}" cadastrado com sucesso!`);
       if (abrirBaixaDepois) {
@@ -215,7 +410,17 @@ export function ContribuintesView({
   const openEditModal = (c: CarneComputado) => {
     setEditing(c);
     setEditNome(c.contribuinteNome);
-    setEditTelefone(c.telefone);
+    const existing = getAllPhones(c);
+    setEditTelefones(
+      existing.length > 0
+        ? existing.map((t) => ({
+            id: t.id,
+            numero: t.numero,
+            rotulo: t.rotulo,
+            isPrincipal: t.isPrincipal,
+          }))
+        : [makePhoneDraft('', 'Principal', true)],
+    );
     setEditValor(c.valorSugerido !== null ? String(c.valorSugerido) : '');
     setEditEntrega(c.dataEntrega);
     setEditStatus(c.statusManual);
@@ -225,12 +430,20 @@ export function ContribuintesView({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing || readOnly) return;
+    const filledPhones = editTelefones.filter((p) => p.numero.trim());
+    if (filledPhones.some((p) => !isPhoneValid(p.numero))) {
+      setFeedback('Verifique os números de WhatsApp antes de salvar (DDD + 10 ou 11 dígitos).');
+      return;
+    }
     setSaving(true);
     try {
       const parsedVal = Number(editValor.replace(',', '.'));
+      const telefones = toCarneTelefones(editing.id, editTelefones);
+      const principal = telefones.find((t) => t.isPrincipal)?.numero ?? telefones[0]?.numero ?? '';
       await onSaveCarne(editing.id, {
         contribuinteNome: editNome.trim(),
-        telefone: editTelefone.trim(),
+        telefone: principal,
+        telefones,
         valorSugerido:
           editValor.trim() && Number.isFinite(parsedVal) ? parsedVal : null,
         dataEntrega: editEntrega,
@@ -427,17 +640,8 @@ export function ContribuintesView({
               />
             </div>
 
-            <div className="md:col-span-4">
-              <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                Telefone / WhatsApp
-              </label>
-              <input
-                type="text"
-                value={telefone}
-                onChange={(e) => setTelefone(e.target.value)}
-                placeholder="(75) 99999-0000"
-                className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-              />
+            <div className="md:col-span-12">
+              <TelefonesEditor items={telefonesDraft} onChange={setTelefonesDraft} />
             </div>
 
             <div className="md:col-span-4">
@@ -569,12 +773,6 @@ export function ContribuintesView({
             </div>
           ) : (
             filtrados.map((c) => {
-              const waUrl = c.telefone
-                ? buildWhatsAppUrl(
-                    c.telefone,
-                    `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
-                  )
-                : null;
               return (
                 <div
                   key={c.id}
@@ -611,19 +809,62 @@ export function ContribuintesView({
                       </strong>
                     </div>
                     <div>Entrega: {c.dataEntrega ? formatDateBR(c.dataEntrega) : '—'}</div>
-                    <div className="flex items-center justify-end gap-1.5">
-                      <span>{c.telefone || 'Sem fone'}</span>
-                      {waUrl && (
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded bg-emerald-50 p-1 text-emerald-700"
-                          title="WhatsApp"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                        </a>
-                      )}
+                    <div className="col-span-2 space-y-1 border-t border-[#efe6da] pt-2">
+                      {(() => {
+                        const phones = getAllPhones(c);
+                        if (phones.length === 0) {
+                          return <span className="text-[#8a6d63]">Sem telefone cadastrado</span>;
+                        }
+                        return phones.map((ph) => {
+                          const url = buildWhatsAppUrl(
+                            ph.numero,
+                            `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
+                          );
+                          return (
+                            <div
+                              key={ph.id}
+                              className="flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="tabular-nums font-medium text-[#2b1410]">
+                                  {ph.numero}
+                                </span>
+                                {phones.length > 1 && (
+                                  <span className="ml-1.5 rounded bg-[#f5efe6] px-1.5 py-0.5 text-[11px] text-[#6b4c43]">
+                                    {ph.rotulo}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyPhone(ph.id, ph.numero)}
+                                  className="min-h-[34px] rounded-md border border-[#d6c5b3] bg-white px-2 text-[#6b4c43]"
+                                  aria-label={`Copiar ${ph.numero}`}
+                                >
+                                  {copiedPhoneId === ph.id ? (
+                                    <Check className="h-3.5 w-3.5 text-emerald-700" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                                {url && (
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex min-h-[34px] items-center gap-1 rounded-md bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800 border border-emerald-200"
+                                    title={`WhatsApp (${ph.rotulo})`}
+                                  >
+                                    <MessageCircle className="h-3.5 w-3.5" />
+                                    WhatsApp
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
 
@@ -689,12 +930,6 @@ export function ContribuintesView({
                 </tr>
               ) : (
                 filtrados.map((c) => {
-                  const waUrl = c.telefone
-                    ? buildWhatsAppUrl(
-                        c.telefone,
-                        `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
-                      )
-                    : null;
                   return (
                     <tr key={c.id} className="hover:bg-[#faf6f0]/70">
                       <td className="px-3 py-2.5 font-mono font-bold text-[#9e321c]">
@@ -713,24 +948,55 @@ export function ContribuintesView({
                         )}
                       </td>
                       <td className="px-3 py-2.5">
-                        {c.telefone ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="tabular-nums text-[#2b1410]">{c.telefone}</span>
-                            {waUrl && (
-                              <a
-                                href={waUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                title="Abrir no WhatsApp"
-                                className="rounded bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                              </a>
-                            )}
-                          </div>
-                        ) : (
-                          '—'
-                        )}
+                        {(() => {
+                          const phones = getAllPhones(c);
+                          if (phones.length === 0) return '—';
+                          return (
+                            <div className="space-y-1">
+                              {phones.map((ph) => {
+                                const url = buildWhatsAppUrl(
+                                  ph.numero,
+                                  `Paz e bem, ${c.contribuinteNome.split(' ')[0]}! Contato do Santuário Senhor do Bonfim sobre o Carnê Nº ${c.numeroFormatado}.`,
+                                );
+                                return (
+                                  <div key={ph.id} className="flex items-center gap-1.5">
+                                    <span className="tabular-nums text-[#2b1410]">
+                                      {ph.numero}
+                                    </span>
+                                    {phones.length > 1 && (
+                                      <span className="rounded bg-[#f5efe6] px-1.5 py-0.5 text-[11px] text-[#6b4c43]">
+                                        {ph.rotulo}
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => void handleCopyPhone(ph.id, ph.numero)}
+                                      title="Copiar número"
+                                      className="rounded p-1 text-[#6b4c43] hover:bg-[#fdf6dc] hover:text-[#742010]"
+                                    >
+                                      {copiedPhoneId === ph.id ? (
+                                        <Check className="h-3 w-3 text-emerald-700" />
+                                      ) : (
+                                        <Copy className="h-3 w-3" />
+                                      )}
+                                    </button>
+                                    {url && (
+                                      <a
+                                        href={url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        title={`Abrir ${ph.rotulo} no WhatsApp`}
+                                        className="rounded bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
+                                      >
+                                        <MessageCircle className="h-3.5 w-3.5" />
+                                      </a>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-3 py-2.5 tabular-nums">
                         {c.valorSugerido !== null ? (
@@ -841,31 +1107,20 @@ export function ContribuintesView({
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                    Telefone / WhatsApp
-                  </label>
-                  <input
-                    type="text"
-                    value={editTelefone}
-                    onChange={(e) => setEditTelefone(e.target.value)}
-                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#2b1410]">
-                    Valor mensal (R$)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={editValor}
-                    onChange={(e) => setEditValor(e.target.value)}
-                    className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
-                  />
-                </div>
+              <TelefonesEditor items={editTelefones} onChange={setEditTelefones} />
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#2b1410]">
+                  Valor mensal (R$)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={editValor}
+                  onChange={(e) => setEditValor(e.target.value)}
+                  className="w-full rounded-lg border border-[#d6c5b3] px-3 py-2 text-sm focus:border-[#9e321c] focus:outline-none"
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

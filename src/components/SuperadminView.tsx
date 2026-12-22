@@ -1356,7 +1356,7 @@ export function SuperadminView({
                         default:
                           return {
                             icon: Server,
-                            bar: 'bg-[#faf6f0]0',
+                            bar: 'bg-[#8a6d63]',
                             badge: 'bg-[#f5efe6] text-[#4a2b24]',
                           };
                       }

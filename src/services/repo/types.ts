@@ -45,6 +45,18 @@ export interface CreateExtraInput {
   observacoes: string;
 }
 
+export interface UpdateExtraInput {
+  dataEntrada: string;
+  origemCanal: CanalExtra;
+  doadorDescricao: string;
+  valor: number;
+  formaRepasse: FormaRepasse;
+  recebidoPor: string;
+  comprovantePixId: string;
+  conferidoTesouraria: boolean;
+  observacoes: string;
+}
+
 export interface CreateDespesaInput {
   dataDespesa: string;
   categoria: CategoriaDespesa;
@@ -126,23 +138,52 @@ export async function appendAudit(
   snapshot: AppStateSnapshot,
   entry: Omit<AuditLog, 'id' | 'createdAt'>,
 ): Promise<void> {
+  const modulo = entry.modulo ?? entry.entidade;
+  const detalhes = entry.detalhes ?? null;
+
   if (useSupabase && supabase) {
-    await supabase.from('audit_logs').insert({
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const actorNome =
+      entry.actorNome ||
+      (typeof user?.user_metadata?.full_name === 'string'
+        ? user.user_metadata.full_name
+        : '');
+    const { error } = await supabase.from('audit_logs').insert({
       campanha_id: entry.campanhaId,
+      modulo,
       entidade: entry.entidade,
       entidade_id: entry.entidadeId || null,
       acao: entry.acao,
       resumo: entry.resumo,
-      actor_email: entry.actorEmail || null,
+      detalhes,
+      actor_id: user?.id ?? null,
+      actor_email: entry.actorEmail || user?.email || null,
+      actor_nome: actorNome,
     });
+    if (error) {
+      await supabase.from('audit_logs').insert({
+        campanha_id: entry.campanhaId,
+        entidade: entry.entidade,
+        entidade_id: entry.entidadeId || null,
+        acao: entry.acao,
+        resumo: entry.resumo,
+        detalhes,
+        actor_id: user?.id ?? null,
+        actor_email: entry.actorEmail || user?.email || null,
+      });
+    }
     return;
   }
   snapshot.auditLogs.unshift({
     ...entry,
+    modulo,
+    detalhes,
     id: makeUuid(),
     createdAt: new Date().toISOString(),
   });
-  snapshot.auditLogs = snapshot.auditLogs.slice(0, 150);
+  snapshot.auditLogs = snapshot.auditLogs.slice(0, 500);
 }
 
 // ============================================================================

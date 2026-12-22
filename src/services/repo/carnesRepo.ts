@@ -1,6 +1,7 @@
 import {
   AppStateSnapshot,
   Carne,
+  CarneTelefone,
   LancamentoCarne,
 } from '../../types/domain';
 import { saveLocalSnapshot } from '../localStore';
@@ -24,27 +25,97 @@ export async function updateCarne(
 ): Promise<AppStateSnapshot> {
   const target = current.carnes.find((c) => c.id === carneId);
   if (!target) throw new Error('Carnê não encontrado.');
-  const updated = { ...target, ...patch };
+
+  const cleanedTelefones: CarneTelefone[] | undefined =
+    patch.telefones !== undefined
+      ? patch.telefones
+          .map((t, idx) => ({
+            ...t,
+            id: t.id || makeUuid(),
+            campanhaId: current.campanha.id,
+            carneId,
+            numero: t.numero.trim(),
+            rotulo: t.rotulo.trim() || (idx === 0 ? 'Principal' : `Contato ${idx + 1}`),
+            isWhatsapp: t.isWhatsapp !== false,
+            isPrincipal: Boolean(t.isPrincipal),
+            ordem: idx,
+          }))
+          .filter((t) => Boolean(t.numero))
+      : undefined;
+
+  if (cleanedTelefones && cleanedTelefones.length > 0 && !cleanedTelefones.some((t) => t.isPrincipal)) {
+    cleanedTelefones[0].isPrincipal = true;
+  }
+  const primaryTel = cleanedTelefones
+    ? (cleanedTelefones.find((t) => t.isPrincipal)?.numero ?? cleanedTelefones[0]?.numero ?? '')
+    : (patch.telefone !== undefined ? patch.telefone.trim() : target.telefone.trim());
+
+  const updated: Carne = {
+    ...target,
+    ...patch,
+    telefone: primaryTel,
+    ...(cleanedTelefones !== undefined ? { telefones: cleanedTelefones } : {}),
+  };
+
+  const estadoAnterior = {
+    contribuinteNome: target.contribuinteNome,
+    telefone: target.telefone,
+    telefones: (target.telefones ?? []).map((t) => `${t.rotulo}: ${t.numero}`),
+    valorSugerido: target.valorSugerido,
+    dataEntrega: target.dataEntrega,
+    statusManual: target.statusManual,
+    observacoes: target.observacoes,
+  };
+  const estadoNovo = {
+    contribuinteNome: updated.contribuinteNome.trim(),
+    telefone: updated.telefone,
+    telefones: (updated.telefones ?? []).map((t) => `${t.rotulo}: ${t.numero}`),
+    valorSugerido: updated.valorSugerido,
+    dataEntrega: updated.dataEntrega,
+    statusManual: updated.statusManual.trim(),
+    observacoes: updated.observacoes.trim(),
+  };
 
   if (useSupabase && supabase) {
     const { error } = await supabase
       .from('carnes')
       .update({
-        contribuinte_nome: updated.contribuinteNome.trim() || null,
-        telefone: updated.telefone.trim() || null,
+        contribuinte_nome: estadoNovo.contribuinteNome || null,
+        telefone: estadoNovo.telefone || null,
         valor_sugerido: updated.valorSugerido,
         data_entrega: updated.dataEntrega || null,
-        status_manual: updated.statusManual.trim() || null,
-        observacoes: updated.observacoes.trim() || null,
+        status_manual: estadoNovo.statusManual || null,
+        observacoes: estadoNovo.observacoes || null,
       })
       .eq('id', carneId);
     if (error) throw new Error(error.message);
+
+    if (cleanedTelefones !== undefined) {
+      await supabase.from('carne_telefones').delete().eq('carne_id', carneId);
+      if (cleanedTelefones.length > 0) {
+        const { error: telErr } = await supabase.from('carne_telefones').insert(
+          cleanedTelefones.map((t, idx) => ({
+            campanha_id: current.campanha.id,
+            carne_id: carneId,
+            numero: t.numero,
+            rotulo: t.rotulo,
+            is_whatsapp: t.isWhatsapp,
+            is_principal: t.isPrincipal,
+            ordem: idx,
+          })),
+        );
+        if (telErr) throw new Error(telErr.message);
+      }
+    }
+
     await appendAudit(true, current, {
       campanhaId: current.campanha.id,
+      modulo: 'Contribuintes',
       entidade: 'carne',
       entidadeId: carneId,
       acao: 'EDITAR_CARNE',
       resumo: `Carnê ${formatCarneNumber(updated.numero)} atualizado (${updated.contribuinteNome || 'Disponível'})`,
+      detalhes: { anterior: estadoAnterior, novo: estadoNovo },
       actorEmail,
     });
     return fetchAppState(true);
@@ -56,10 +127,12 @@ export async function updateCarne(
   };
   await appendAudit(false, next, {
     campanhaId: current.campanha.id,
+    modulo: 'Contribuintes',
     entidade: 'carne',
     entidadeId: carneId,
     acao: 'EDITAR_CARNE',
     resumo: `Carnê ${formatCarneNumber(updated.numero)} atualizado (${updated.contribuinteNome || 'Disponível'})`,
+    detalhes: { anterior: estadoAnterior, novo: estadoNovo },
     actorEmail,
   });
   saveLocalSnapshot(next);

@@ -77,6 +77,8 @@ export function createInitialSnapshot(): AppStateSnapshot {
     carnes,
     lancamentos: [],
     extras: [],
+    excedentes: [],
+    conciliacoes: [],
     despesas: [],
     auditLogs: [],
     users,
@@ -108,11 +110,37 @@ export function loadLocalSnapshot(): AppStateSnapshot {
         }
       : base.campanha;
 
+    const loadedCarnes: Carne[] =
+      Array.isArray(parsed.carnes) && parsed.carnes.length > 0 ? parsed.carnes : base.carnes;
+    const normalizedCarnes: Carne[] = loadedCarnes.map((c) => {
+      if (Array.isArray(c.telefones) && c.telefones.length > 0) return c;
+      if (c.telefone && c.telefone.trim()) {
+        return {
+          ...c,
+          telefones: [
+            {
+              id: `tel-${c.id}-0`,
+              campanhaId: c.campanhaId,
+              carneId: c.id,
+              numero: c.telefone.trim(),
+              rotulo: 'Principal',
+              isWhatsapp: true,
+              isPrincipal: true,
+              ordem: 0,
+            },
+          ],
+        };
+      }
+      return { ...c, telefones: [] };
+    });
+
     const snapshot: AppStateSnapshot = {
       campanha: mergedCampanha,
-      carnes: Array.isArray(parsed.carnes) && parsed.carnes.length > 0 ? parsed.carnes : base.carnes,
+      carnes: normalizedCarnes,
       lancamentos: Array.isArray(parsed.lancamentos) ? parsed.lancamentos : [],
       extras: Array.isArray(parsed.extras) ? parsed.extras : [],
+      excedentes: Array.isArray(parsed.excedentes) ? parsed.excedentes : [],
+      conciliacoes: Array.isArray(parsed.conciliacoes) ? parsed.conciliacoes : [],
       despesas: Array.isArray(parsed.despesas) ? parsed.despesas : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
@@ -286,6 +314,8 @@ export function createDemoSampleSnapshot(): AppStateSnapshot {
     carnes: base.carnes,
     lancamentos,
     extras,
+    excedentes: [],
+    conciliacoes: [],
     despesas,
     auditLogs,
     users: base.users,

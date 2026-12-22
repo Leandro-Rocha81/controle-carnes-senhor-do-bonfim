@@ -4,4 +4,4 @@
  * pré-visualizar a página de manutenção; todas as rotas públicas e operacionais
  * exibem a tela de manutenção programada sem exposição de dados internos.
  */
-export const SITE_IN_MAINTENANCE = true;
+export const SITE_IN_MAINTENANCE = false;

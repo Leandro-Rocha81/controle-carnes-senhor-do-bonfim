@@ -2,10 +2,11 @@ export type {
   CreateLancamentoInput,
   UpdateLancamentoInput,
   CreateExtraInput,
+  UpdateExtraInput,
   CreateDespesaInput,
   ImportedExcelPayload,
 } from './repo/types';
-export { getComprovanteSignedUrl } from './repo/types';
+export { getComprovanteSignedUrl, appendAudit } from './repo/types';
 export {
   fetchAppState,
   updateCampanhaConfig,
@@ -21,12 +22,15 @@ export {
   toggleLancamentoConferido,
   deleteLancamento,
 } from './repo/carnesRepo';
+export type { ReconcilePixInput, ReconcilePixResult } from './repo/extrasDespesasRepo';
 export {
   createExtra,
+  updateExtra,
   toggleExtraConferido,
   deleteExtra,
   createDespesa,
   deleteDespesa,
+  reconcilePixWithPdf,
 } from './repo/extrasDespesasRepo';
 export type { CreateManagedUserInput } from './repo/usersRepo';
 export {

@@ -64,12 +64,24 @@ export interface Campanha {
   painelPublicoAtivo: boolean;
 }
 
+export interface CarneTelefone {
+  id: string;
+  campanhaId: string;
+  carneId: string;
+  numero: string;
+  rotulo: string;
+  isWhatsapp: boolean;
+  isPrincipal: boolean;
+  ordem: number;
+}
+
 export interface Carne {
   id: string;
   campanhaId: string;
   numero: number;
   contribuinteNome: string;
   telefone: string;
+  telefones?: CarneTelefone[];
   valorSugerido: number | null;
   dataEntrega: string; // YYYY-MM-DD ou ''
   statusManual: string; // '' | 'Devolvido' | 'Desistência' | 'Cancelado'
@@ -125,14 +137,60 @@ export interface DespesaObra {
   createdAt: string;
 }
 
+export interface ExcedentePix {
+  id: string;
+  campanhaId: string;
+  conciliacaoId: string | null;
+  codigoSequencial: number;
+  dataAjuste: string; // YYYY-MM-DD
+  tipoAjuste: 'entrada' | 'saida';
+  valor: number; // sempre positivo
+  motivo: string;
+  origem: 'conciliacao_pdf' | 'manual';
+  observacoes: string;
+  actorEmail: string;
+  createdAt: string;
+}
+
+export interface ConciliacaoPix {
+  id: string;
+  campanhaId: string;
+  dataConciliacao: string;
+  arquivoNome: string;
+  periodoExtrato: string;
+  valorExtrato: number;
+  valorAnteriorSistema: number;
+  diferenca: number; // valorExtrato - valorAnteriorSistema
+  tipoAjuste: 'entrada' | 'saida' | 'conciliado';
+  observacoes: string;
+  usuarioEmail: string;
+  createdAt: string;
+}
+
+export interface PublicoResumoSeguro {
+  habilitado: boolean;
+  campanha: {
+    nome: string;
+    paroquiaNome: string;
+    subtituloLocal: string;
+    sloganCampanha: string;
+  };
+  percentualMeta: number; // 0..100+
+  metaAtingida: boolean;
+  atualizadoEm: string;
+}
+
 export interface AuditLog {
   id: string;
   campanhaId: string;
+  modulo?: string;
   entidade: string;
   entidadeId: string;
   acao: string;
   resumo: string;
+  detalhes?: Record<string, unknown> | null;
   actorEmail: string;
+  actorNome?: string;
   createdAt: string;
 }
 
@@ -211,6 +269,10 @@ export interface ResumoGeralComputado {
   extraTotal: number;
   totalPixGeral: number;
   totalDinheiroGeral: number;
+  excedenteEntradas: number;
+  excedenteSaidas: number;
+  excedenteLiquido: number;
+  saldoContaPix: number;
   totalGeralArrecadado: number;
   totalDespesas: number;
   saldoLiquido: number;
@@ -249,6 +311,8 @@ export interface AppStateSnapshot {
   carnes: Carne[];
   lancamentos: LancamentoCarne[];
   extras: IngressoExtra[];
+  excedentes: ExcedentePix[];
+  conciliacoes: ConciliacaoPix[];
   despesas: DespesaObra[];
   auditLogs: AuditLog[];
   users?: AppUserProfile[];

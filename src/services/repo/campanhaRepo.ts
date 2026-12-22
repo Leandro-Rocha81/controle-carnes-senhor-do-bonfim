@@ -3,8 +3,11 @@ import {
   AuditLog,
   Campanha,
   Carne,
+  CarneTelefone,
+  ConciliacaoPix,
   DatabaseUsageStats,
   DespesaObra,
+  ExcedentePix,
   IngressoExtra,
   LancamentoCarne,
 } from '../../types/domain';
@@ -66,50 +69,107 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
     painelPublicoAtivo: Boolean(campRow.painel_publico_ativo),
   };
 
-  const [carnesRes, lancRes, extraRes, despRes, auditRes] = await Promise.all([
-    supabase
-      .from('carnes')
-      .select('*')
-      .eq('campanha_id', campanha.id)
-      .order('numero', { ascending: true }),
-    supabase
-      .from('lancamentos_carnes')
-      .select('*')
-      .eq('campanha_id', campanha.id)
-      .order('codigo_sequencial', { ascending: false }),
-    supabase
-      .from('ingressos_extra')
-      .select('*')
-      .eq('campanha_id', campanha.id)
-      .order('codigo_sequencial', { ascending: false }),
-    supabase
-      .from('despesas_obra')
-      .select('*')
-      .eq('campanha_id', campanha.id)
-      .order('data_despesa', { ascending: false }),
-    supabase
-      .from('audit_logs')
-      .select('*')
-      .eq('campanha_id', campanha.id)
-      .order('created_at', { ascending: false })
-      .limit(100),
-  ]);
+  const [carnesRes, lancRes, extraRes, despRes, excRes, concRes, telRes, auditRes] =
+    await Promise.all([
+      supabase
+        .from('carnes')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('numero', { ascending: true }),
+      supabase
+        .from('lancamentos_carnes')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('codigo_sequencial', { ascending: false }),
+      supabase
+        .from('ingressos_extra')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('codigo_sequencial', { ascending: false }),
+      supabase
+        .from('despesas_obra')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('data_despesa', { ascending: false }),
+      supabase
+        .from('excedentes_pix')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('data_ajuste', { ascending: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('conciliacoes_pix')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('data_conciliacao', { ascending: false }),
+      supabase
+        .from('carne_telefones')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('is_principal', { ascending: false })
+        .order('ordem', { ascending: true }),
+      supabase
+        .from('audit_logs')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('created_at', { ascending: false })
+        .limit(500),
+    ]);
 
   if (carnesRes.error) throw new Error(carnesRes.error.message);
   if (lancRes.error) throw new Error(lancRes.error.message);
   if (extraRes.error) throw new Error(extraRes.error.message);
   if (despRes.error) throw new Error(despRes.error.message);
 
+  const telefonesByCarne = new Map<string, CarneTelefone[]>();
+  if (!telRes.error && Array.isArray(telRes.data)) {
+    for (const r of telRes.data) {
+      const tel: CarneTelefone = {
+        id: r.id,
+        campanhaId: r.campanha_id,
+        carneId: r.carne_id,
+        numero: r.numero,
+        rotulo: r.rotulo ?? 'Principal',
+        isWhatsapp: r.is_whatsapp !== false,
+        isPrincipal: Boolean(r.is_principal),
+        ordem: Number(r.ordem ?? 0),
+      };
+      const list = telefonesByCarne.get(tel.carneId);
+      if (list) list.push(tel);
+      else telefonesByCarne.set(tel.carneId, [tel]);
+    }
+  }
+
   const carneNumeroById = new Map<string, number>();
   const carnes: Carne[] = (carnesRes.data ?? []).map((r) => {
     const numero = Number(r.numero);
     carneNumeroById.set(r.id, numero);
+    const linked = telefonesByCarne.get(r.id) ?? [];
+    const fallbackTel = (r.telefone ?? '').trim();
+    const telefones: CarneTelefone[] =
+      linked.length > 0
+        ? linked
+        : fallbackTel
+          ? [
+              {
+                id: `tel-legacy-${r.id}`,
+                campanhaId: r.campanha_id,
+                carneId: r.id,
+                numero: fallbackTel,
+                rotulo: 'Principal',
+                isWhatsapp: true,
+                isPrincipal: true,
+                ordem: 0,
+              },
+            ]
+          : [];
     return {
       id: r.id,
       campanhaId: r.campanha_id,
       numero,
       contribuinteNome: r.contribuinte_nome ?? '',
-      telefone: r.telefone ?? '',
+      telefone: telefones[0]?.numero ?? fallbackTel,
+      telefones,
       valorSugerido: r.valor_sugerido !== null ? Number(r.valor_sugerido) : null,
       dataEntrega: r.data_entrega ?? '',
       statusManual: r.status_manual ?? '',
@@ -166,18 +226,60 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
     createdAt: r.created_at,
   }));
 
-  const auditLogs: AuditLog[] = (auditRes.data ?? []).map((r) => ({
-    id: r.id,
-    campanhaId: r.campanha_id,
-    entidade: r.entidade,
-    entidadeId: r.entidade_id ?? '',
-    acao: r.acao,
-    resumo: r.resumo,
-    actorEmail: r.actor_email ?? '',
-    createdAt: r.created_at,
-  }));
+  const excedentes: ExcedentePix[] =
+    !excRes.error && Array.isArray(excRes.data)
+      ? excRes.data.map((r) => ({
+          id: r.id,
+          campanhaId: r.campanha_id,
+          conciliacaoId: r.conciliacao_id ?? null,
+          codigoSequencial: Number(r.codigo_sequencial ?? 0),
+          dataAjuste: r.data_ajuste,
+          tipoAjuste: r.tipo_ajuste,
+          valor: Number(r.valor),
+          motivo: r.motivo ?? '',
+          origem: r.origem ?? 'conciliacao_pdf',
+          observacoes: r.observacoes ?? '',
+          actorEmail: r.actor_email ?? '',
+          createdAt: r.created_at,
+        }))
+      : [];
 
-  return { campanha, carnes, lancamentos, extras, despesas, auditLogs };
+  const conciliacoes: ConciliacaoPix[] =
+    !concRes.error && Array.isArray(concRes.data)
+      ? concRes.data.map((r) => ({
+          id: r.id,
+          campanhaId: r.campanha_id,
+          dataConciliacao: r.data_conciliacao,
+          arquivoNome: r.arquivo_nome ?? '',
+          periodoExtrato: r.periodo_extrato ?? '',
+          valorExtrato: Number(r.valor_extrato),
+          valorAnteriorSistema: Number(r.valor_anterior_sistema),
+          diferenca: Number(r.diferenca),
+          tipoAjuste: r.tipo_ajuste,
+          observacoes: r.observacoes ?? '',
+          usuarioEmail: r.usuario_email ?? '',
+          createdAt: r.created_at,
+        }))
+      : [];
+
+  const auditLogs: AuditLog[] =
+    !auditRes.error && Array.isArray(auditRes.data)
+      ? auditRes.data.map((r) => ({
+          id: r.id,
+          campanhaId: r.campanha_id,
+          modulo: (r.modulo as string | undefined) ?? r.entidade,
+          entidade: r.entidade,
+          entidadeId: r.entidade_id ?? '',
+          acao: r.acao,
+          resumo: r.resumo,
+          detalhes: (r.detalhes as Record<string, unknown> | null) ?? null,
+          actorEmail: r.actor_email ?? '',
+          actorNome: (r.actor_nome as string | undefined) ?? '',
+          createdAt: r.created_at,
+        }))
+      : [];
+
+  return { campanha, carnes, lancamentos, extras, excedentes, conciliacoes, despesas, auditLogs };
 }
 
 
