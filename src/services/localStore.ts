@@ -80,6 +80,7 @@ export function createInitialSnapshot(): AppStateSnapshot {
     excedentes: [],
     conciliacoes: [],
     despesas: [],
+    sugestoes: [],
     auditLogs: [],
     users,
   };
@@ -142,6 +143,7 @@ export function loadLocalSnapshot(): AppStateSnapshot {
       excedentes: Array.isArray(parsed.excedentes) ? parsed.excedentes : [],
       conciliacoes: Array.isArray(parsed.conciliacoes) ? parsed.conciliacoes : [],
       despesas: Array.isArray(parsed.despesas) ? parsed.despesas : [],
+      sugestoes: Array.isArray(parsed.sugestoes) ? parsed.sugestoes : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       users: Array.isArray(parsed.users) && parsed.users.length > 0 ? parsed.users : base.users,
     };
@@ -317,6 +319,26 @@ export function createDemoSampleSnapshot(): AppStateSnapshot {
     excedentes: [],
     conciliacoes: [],
     despesas,
+    sugestoes: [
+      {
+        id: 'demo-sug-1',
+        campanhaId: base.campanha.id,
+        codigoSequencial: 1,
+        categoria: 'Relatórios & PDF',
+        titulo: 'Incluir resumo anual comparativo na assembleia',
+        descricao:
+          'Seria útil apresentar um gráfico comparando os trimestres da campanha durante as reuniões de assembleia.',
+        status: 'em_analise',
+        respostaAdmin: 'Excelente ideia! Estamos avaliando o layout ideal para a projeção.',
+        autorId: null,
+        autorNome: 'Equipe da Secretaria',
+        autorEmail: 'secretaria@exemplo.org',
+        avaliadoPor: base.campanha.superadminEmail || 'administrador',
+        avaliadoEm: new Date().toISOString(),
+        createdAt: new Date(Date.now() - 86400000 * 3).toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ],
     auditLogs,
     users: base.users,
   };

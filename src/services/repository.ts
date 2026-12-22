@@ -50,3 +50,14 @@ export {
   updateManagedUser,
   deleteManagedUser,
 } from './repo/usersRepo';
+export type {
+  CreateSugestaoInput,
+  UpdateSugestaoInput,
+  AvaliarSugestaoInput,
+} from './repo/sugestoesRepo';
+export {
+  createSugestao,
+  updateSugestaoConteudo,
+  avaliarSugestaoAdmin,
+  deleteSugestao,
+} from './repo/sugestoesRepo';

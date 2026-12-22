@@ -10,6 +10,7 @@ import {
   History,
   KeyRound,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   MoreHorizontal,
   PanelLeftClose,
@@ -43,26 +44,32 @@ import {
   saveLocalSnapshot,
 } from './services/localStore';
 import {
+  AvaliarSugestaoInput,
   CreateDespesaInput,
   CreateExcedenteInput,
   CreateExtraInput,
   CreateLancamentoInput,
+  CreateSugestaoInput,
   ImportedExcelPayload,
   ReconcilePixInput,
   UpdateExcedenteInput,
   UpdateExtraInput,
   UpdateLancamentoInput,
+  UpdateSugestaoInput,
   addExtraCarnesBatch,
   appendAudit,
   applyImportedExcel,
+  avaliarSugestaoAdmin,
   createDespesa,
   createExtra,
   createLancamentos,
   createManualExcedente,
+  createSugestao,
   deleteDespesa,
   deleteExcedente,
   deleteExtra,
   deleteLancamento,
+  deleteSugestao,
   fetchAppState,
   fetchCurrentUserProfile,
   isEmailSuperadmin,
@@ -75,6 +82,7 @@ import {
   updateLancamento,
   updateCampanhaConfig,
   updateCarne,
+  updateSugestaoConteudo,
 } from './services/repository';
 import { computeCarnes, computeResumoGeral } from './utils/calculations';
 import { PainelResumo } from './components/PainelResumo';
@@ -105,6 +113,9 @@ const LogsView = lazy(() =>
 const PublicoView = lazy(() =>
   import('./components/PublicoView').then((m) => ({ default: m.PublicoView })),
 );
+const SugestoesView = lazy(() =>
+  import('./components/SugestoesView').then((m) => ({ default: m.SugestoesView })),
+);
 
 function TabFallback() {
   return (
@@ -120,6 +131,7 @@ type TabId =
   | 'carnes'
   | 'extras'
   | 'assembleia'
+  | 'sugestoes'
   | 'superadmin'
   | 'logs'
   | 'admin';
@@ -437,6 +449,11 @@ export function App() {
       )
       .on(
         'postgres_changes',
+        { event: '*', schema: 'public', table: 'sugestoes_melhorias' },
+        refreshAllSilent,
+      )
+      .on(
+        'postgres_changes',
         { event: '*', schema: 'public', table: 'user_profiles' },
         refreshAllSilent,
       )
@@ -740,6 +757,61 @@ export function App() {
     const next = await deleteDespesa(isSupabaseActive, snapshot, id, actor);
     setSnapshot(next);
     notify('Despesa da obra removida.', 'warning');
+  };
+
+  const handleCreateSugestao = async (input: CreateSugestaoInput) => {
+    const next = await createSugestao(
+      isSupabaseActive,
+      snapshot,
+      input,
+      actor,
+      currentProfile?.nome ?? actor,
+      sessionUserId || undefined,
+    );
+    setSnapshot(next);
+    notify('Sugestão enviada com sucesso! Obrigado por contribuir.');
+  };
+
+  const handleUpdateSugestao = async (
+    sugestaoId: string,
+    input: UpdateSugestaoInput,
+  ) => {
+    const next = await updateSugestaoConteudo(
+      isSupabaseActive,
+      snapshot,
+      sugestaoId,
+      input,
+      actor,
+    );
+    setSnapshot(next);
+    notify('Sugestão atualizada com sucesso.');
+  };
+
+  const handleAvaliarSugestao = async (
+    sugestaoId: string,
+    input: AvaliarSugestaoInput,
+  ) => {
+    if (!isSuperadmin) return;
+    const next = await avaliarSugestaoAdmin(
+      isSupabaseActive,
+      snapshot,
+      sugestaoId,
+      input,
+      actor,
+    );
+    setSnapshot(next);
+    notify('Avaliação da sugestão salva e registrada no log.');
+  };
+
+  const handleDeleteSugestao = async (sugestaoId: string) => {
+    const next = await deleteSugestao(
+      isSupabaseActive,
+      snapshot,
+      sugestaoId,
+      actor,
+    );
+    setSnapshot(next);
+    notify('Sugestão excluída.', 'warning');
   };
 
   const handleImportExcel = async (
@@ -1069,35 +1141,6 @@ export function App() {
             </div>
           </div>
         </div>
-        <ExtratoPdfModal
-        open={extratoPdfOpen}
-        snapshot={snapshot}
-        actorEmail={actor}
-        onClose={() => setExtratoPdfOpen(false)}
-        onNotify={notify}
-        onGenerated={async ({ dataInicial, dataFinal }) => {
-          const clone = { ...snapshot, auditLogs: [...snapshot.auditLogs] };
-          await appendAudit(isSupabaseActive, clone, {
-            campanhaId: snapshot.campanha.id,
-            modulo: 'Relatórios PDF',
-            entidade: 'relatorio_pdf',
-            entidadeId: snapshot.campanha.id,
-            acao: 'GERAR_EXTRATO_PDF',
-            resumo: `Extrato financeiro em PDF gerado (${dataInicial} a ${dataFinal})`,
-            detalhes: {
-              novo: { dataInicial, dataFinal },
-            },
-            actorEmail: actor,
-          });
-          if (isSupabaseActive) {
-            const refreshed = await fetchAppState(true);
-            setSnapshot(refreshed);
-          } else {
-            saveLocalSnapshot(clone);
-            setSnapshot(clone);
-          }
-        }}
-      />
 
       {recoveryModalJsx}
       </div>
@@ -1114,6 +1157,7 @@ export function App() {
     { id: 'carnes', label: 'Controle dos Carnês', icon: BookOpen },
     { id: 'extras', label: 'Extra-Carnê', icon: Coins },
     { id: 'assembleia', label: 'Assembleia', icon: Presentation },
+    { id: 'sugestoes', label: 'Sugestões', icon: Lightbulb },
     ...(isSuperadmin
       ? [
           { id: 'superadmin' as const, label: 'Administrador', icon: ShieldCheck },
@@ -1467,7 +1511,8 @@ export function App() {
 
           {isReadOnlyUser && !isPresentationFullscreen && (
             <div className="no-print rounded-lg border border-amber-300 bg-[#fdf6dc] px-4 py-2 text-xs text-[#742010]">
-              Você está conectado como <strong>Leitor</strong>. Para editar carnês ou dar baixa,
+              Você está conectado como <strong>Leitor</strong>. Você pode visualizar os dados e
+              enviar ideias na aba <strong>Sugestões</strong>; para editar carnês ou dar baixa,
               solicite perfil de Operador ao Superadministrador.
             </div>
           )}
@@ -1583,6 +1628,19 @@ export function App() {
                   despesas={snapshot.despesas}
                   resumo={resumo}
                   onPresentationChange={setAssembleiaPresentation}
+                />
+              )}
+
+              {activeTab === 'sugestoes' && (
+                <SugestoesView
+                  sugestoes={snapshot.sugestoes ?? []}
+                  isSuperadmin={isSuperadmin}
+                  currentUserId={sessionUserId}
+                  currentUserEmail={actor}
+                  onCreate={handleCreateSugestao}
+                  onUpdate={handleUpdateSugestao}
+                  onAvaliar={handleAvaliarSugestao}
+                  onDelete={handleDeleteSugestao}
                 />
               )}
 

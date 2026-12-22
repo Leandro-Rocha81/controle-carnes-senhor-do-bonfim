@@ -4,12 +4,15 @@ import {
   Campanha,
   Carne,
   CarneTelefone,
+  CategoriaSugestao,
   ConciliacaoPix,
   DatabaseUsageStats,
   DespesaObra,
   ExcedentePix,
   IngressoExtra,
   LancamentoCarne,
+  StatusSugestao,
+  SugestaoMelhoria,
 } from '../../types/domain';
 import {
   createInitialSnapshot,
@@ -69,7 +72,7 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
     painelPublicoAtivo: Boolean(campRow.painel_publico_ativo),
   };
 
-  const [carnesRes, lancRes, extraRes, despRes, excRes, concRes, telRes, auditRes] =
+  const [carnesRes, lancRes, extraRes, despRes, excRes, concRes, telRes, sugRes, auditRes] =
     await Promise.all([
       supabase
         .from('carnes')
@@ -108,6 +111,11 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
         .eq('campanha_id', campanha.id)
         .order('is_principal', { ascending: false })
         .order('ordem', { ascending: true }),
+      supabase
+        .from('sugestoes_melhorias')
+        .select('*')
+        .eq('campanha_id', campanha.id)
+        .order('created_at', { ascending: false }),
       supabase
         .from('audit_logs')
         .select('*')
@@ -262,6 +270,27 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
         }))
       : [];
 
+  const sugestoes: SugestaoMelhoria[] =
+    !sugRes.error && Array.isArray(sugRes.data)
+      ? sugRes.data.map((r) => ({
+          id: r.id,
+          campanhaId: r.campanha_id,
+          codigoSequencial: Number(r.codigo_sequencial ?? 0),
+          categoria: (r.categoria ?? 'Outros') as CategoriaSugestao,
+          titulo: r.titulo ?? '',
+          descricao: r.descricao ?? '',
+          status: (r.status ?? 'pendente') as StatusSugestao,
+          respostaAdmin: r.resposta_admin ?? '',
+          autorId: r.autor_id ?? null,
+          autorNome: r.autor_nome ?? '',
+          autorEmail: r.autor_email ?? '',
+          avaliadoPor: r.avaliado_por ?? '',
+          avaliadoEm: r.avaliado_em ?? '',
+          createdAt: r.created_at,
+          updatedAt: r.updated_at ?? r.created_at,
+        }))
+      : [];
+
   const auditLogs: AuditLog[] =
     !auditRes.error && Array.isArray(auditRes.data)
       ? auditRes.data.map((r) => ({
@@ -279,7 +308,17 @@ export async function fetchAppState(useSupabase: boolean): Promise<AppStateSnaps
         }))
       : [];
 
-  return { campanha, carnes, lancamentos, extras, excedentes, conciliacoes, despesas, auditLogs };
+  return {
+    campanha,
+    carnes,
+    lancamentos,
+    extras,
+    excedentes,
+    conciliacoes,
+    despesas,
+    sugestoes,
+    auditLogs,
+  };
 }
 
 
@@ -783,6 +822,17 @@ export async function fetchDatabaseUsageStats(
         strBytes(d.observacoes),
       0,
     ) +
+    (current.sugestoes ?? []).reduce(
+      (s, sug) =>
+        s +
+        strBytes(sug.categoria) +
+        strBytes(sug.titulo) +
+        strBytes(sug.descricao) +
+        strBytes(sug.respostaAdmin) +
+        strBytes(sug.autorNome) +
+        strBytes(sug.autorEmail),
+      0,
+    ) +
     (current.users ?? []).reduce(
       (s, u) => s + strBytes(u.email) + strBytes(u.nome) + strBytes(u.role),
       0,
@@ -792,11 +842,13 @@ export async function fetchDatabaseUsageStats(
   const lancBytes = sumObjBytes(current.lancamentos);
   const extraBytes = sumObjBytes(current.extras);
   const despBytes = sumObjBytes(current.despesas);
+  const sugBytes = sumObjBytes(current.sugestoes ?? []);
   const auditBytes = sumObjBytes(current.auditLogs);
   const usersBytes = sumObjBytes(current.users ?? []);
   const campBytes = encoder.encode(JSON.stringify(current.campanha)).length;
 
-  const usedBytes = carnesBytes + lancBytes + extraBytes + despBytes + auditBytes + usersBytes + campBytes;
+  const usedBytes =
+    carnesBytes + lancBytes + extraBytes + despBytes + sugBytes + auditBytes + usersBytes + campBytes;
   const structBytes = Math.max(0, usedBytes - textBytes - auditBytes);
   const localQuota = 5 * 1024 * 1024; // 5 MB estimado de localStorage
 
@@ -865,6 +917,7 @@ export async function fetchDatabaseUsageStats(
       { tableName: 'lancamentos_carnes', label: 'Pagamentos de Parcelas', rowCount: current.lancamentos.length, dataBytes: lancBytes, indexBytes: 0, totalBytes: lancBytes },
       { tableName: 'ingressos_extra', label: 'Entradas Extra-Carnê', rowCount: current.extras.length, dataBytes: extraBytes, indexBytes: 0, totalBytes: extraBytes },
       { tableName: 'despesas_obra', label: 'Despesas da Obra', rowCount: current.despesas.length, dataBytes: despBytes, indexBytes: 0, totalBytes: despBytes },
+      { tableName: 'sugestoes_melhorias', label: 'Sugestões de Melhorias', rowCount: (current.sugestoes ?? []).length, dataBytes: sugBytes, indexBytes: 0, totalBytes: sugBytes },
       { tableName: 'audit_logs', label: 'Logs de Auditoria', rowCount: current.auditLogs.length, dataBytes: auditBytes, indexBytes: 0, totalBytes: auditBytes },
       { tableName: 'user_profiles', label: 'Perfis e Permissões', rowCount: (current.users ?? []).length, dataBytes: usersBytes, indexBytes: 0, totalBytes: usersBytes },
       { tableName: 'campanhas', label: 'Configurações da Campanha', rowCount: 1, dataBytes: campBytes, indexBytes: 0, totalBytes: campBytes },

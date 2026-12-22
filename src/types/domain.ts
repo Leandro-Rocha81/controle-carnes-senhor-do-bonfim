@@ -306,6 +306,43 @@ export interface ResumoGeralComputado {
   saudeCobranca: SaudeCobrancaResumo;
 }
 
+export const CATEGORIAS_SUGESTAO = [
+  'Interface / Visual',
+  'Carnês & Parcelas',
+  'Extra-Carnê & Pix',
+  'Relatórios & PDF',
+  'Assembleia',
+  'Contribuintes',
+  'Outros',
+] as const;
+
+export type CategoriaSugestao = (typeof CATEGORIAS_SUGESTAO)[number];
+
+export type StatusSugestao =
+  | 'pendente'
+  | 'em_analise'
+  | 'aprovada'
+  | 'implementada'
+  | 'nao_implementada';
+
+export interface SugestaoMelhoria {
+  id: string;
+  campanhaId: string;
+  codigoSequencial: number;
+  categoria: CategoriaSugestao;
+  titulo: string;
+  descricao: string;
+  status: StatusSugestao;
+  respostaAdmin: string;
+  autorId: string | null;
+  autorNome: string;
+  autorEmail: string;
+  avaliadoPor: string;
+  avaliadoEm: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AppStateSnapshot {
   campanha: Campanha;
   carnes: Carne[];
@@ -314,6 +351,7 @@ export interface AppStateSnapshot {
   excedentes: ExcedentePix[];
   conciliacoes: ConciliacaoPix[];
   despesas: DespesaObra[];
+  sugestoes: SugestaoMelhoria[];
   auditLogs: AuditLog[];
   users?: AppUserProfile[];
 }
