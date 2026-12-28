@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Coins,
+  Download,
   Eye,
   History,
   KeyRound,
@@ -75,6 +76,7 @@ import {
   isEmailSuperadmin,
   reconcilePixWithPdf,
   removeContribuinteFromCarne,
+  restoreFullSystemBackup,
   toggleExtraConferido,
   toggleLancamentoConferido,
   updateExcedente,
@@ -85,6 +87,13 @@ import {
   updateSugestaoConteudo,
 } from './services/repository';
 import { computeCarnes, computeResumoGeral } from './utils/calculations';
+import {
+  buildFullSystemBackupEnvelope,
+  isSupabasePausedOrUnreachableError,
+  loadCloudEmergencyMirror,
+  saveCloudEmergencyMirror,
+  triggerDownloadJsonFile,
+} from './utils/fullBackupIO';
 import { PainelResumo } from './components/PainelResumo';
 import { ControleCarnesView } from './components/ControleCarnesView';
 import { LancamentoModal } from './components/LancamentoModal';
@@ -208,6 +217,9 @@ export function App() {
     try {
       const data = await fetchAppState(useSupabase);
       setSnapshot(data);
+      if (useSupabase) {
+        saveCloudEmergencyMirror(data);
+      }
       return data;
     } catch (err) {
       setLoadError(
@@ -827,6 +839,20 @@ export function App() {
       actor,
     );
     setSnapshot(next);
+  };
+
+  const handleRestoreFullBackup = async (importedSnapshot: AppStateSnapshot) => {
+    if (!isSuperadmin) return;
+    const next = await restoreFullSystemBackup(
+      isSupabaseActive,
+      snapshot,
+      importedSnapshot,
+      actor,
+    );
+    setSnapshot(next);
+    if (isSupabaseActive) {
+      saveCloudEmergencyMirror(next);
+    }
   };
 
   if (isSupabaseConfigured && !authChecked) {
@@ -1518,8 +1544,55 @@ export function App() {
           )}
 
           {loadError && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
-              {loadError}
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-900"
+            >
+              {isSupabasePausedOrUnreachableError(loadError) ? (
+                <div className="space-y-2.5">
+                  <div className="font-bold text-rose-900">
+                    Banco de dados temporariamente indisponível ou em reativação
+                  </div>
+                  <p className="text-xs leading-relaxed text-rose-800">
+                    Não foi possível conectar ao Supabase neste instante ({loadError}). Se o
+                    projeto gratuito acabou de ser reativado no painel, aguarde cerca de 1
+                    minuto e clique em <strong>Tentar reconectar</strong>. Nenhum dado foi
+                    perdido.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void loadState(isSupabaseActive)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#9e321c] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#742010]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Tentar reconectar
+                    </button>
+                    {loadCloudEmergencyMirror() && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const mirror = loadCloudEmergencyMirror();
+                          if (!mirror) return;
+                          void buildFullSystemBackupEnvelope(mirror.snapshot).then((env) => {
+                            triggerDownloadJsonFile(
+                              `Espelho_Emergencia_Santuario_Bonfim_${mirror.savedAt.slice(0, 10)}.json`,
+                              JSON.stringify(env, null, 2),
+                            );
+                            notify('Espelho local de segurança baixado com sucesso!', 'success');
+                          });
+                        }}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#d6c5b3] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Baixar último espelho local (.json)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                loadError
+              )}
             </div>
           )}
 
@@ -1651,6 +1724,7 @@ export function App() {
                   resumo={resumo}
                   isSupabaseMode={isSupabaseActive}
                   onImportExcel={handleImportExcel}
+                  onRestoreFullBackup={handleRestoreFullBackup}
                   onLoadDemo={() => setSnapshot(createDemoSampleSnapshot())}
                   onResetLocal={() => setSnapshot(resetLocalSnapshot())}
                   onNotify={notify}

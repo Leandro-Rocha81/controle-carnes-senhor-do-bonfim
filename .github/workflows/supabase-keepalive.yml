@@ -1,0 +1,39 @@
+name: Sentinela Anti-Pausa Supabase
+
+on:
+  schedule:
+    # A cada 2 dias às 12:15 UTC (09:15 horário da Bahia / BRT)
+    - cron: "15 12 */2 * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: true
+
+jobs:
+  keepalive:
+    name: Verificar saúde e manter Supabase ativo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping no endpoint público /api/health (zero segredos)
+        run: |
+          URL="https://controle-carnes-senhor-do-bonfim.vercel.app/api/health?source=github_actions"
+          for attempt in 1 2 3; do
+            echo "Tentativa ${attempt}/3..."
+            RESPONSE=$(curl -sS --connect-timeout 10 --max-time 25 -w "\n%{http_code}" "${URL}" || true)
+            HTTP_CODE=$(echo "${RESPONSE}" | tail -n1)
+            BODY=$(echo "${RESPONSE}" | sed '$d')
+            echo "HTTP ${HTTP_CODE}: ${BODY}"
+            if [ "${HTTP_CODE}" = "200" ] && echo "${BODY}" | grep -q '"ok":true'; then
+              echo "Heartbeat confirmado com sucesso."
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          echo "Falha após 3 tentativas ao verificar saúde do Supabase."
+          exit 1

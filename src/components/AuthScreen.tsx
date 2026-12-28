@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Download,
   Eye,
   KeyRound,
   Lock,
@@ -16,6 +17,12 @@ import {
   supabaseAnonKey,
   supabaseUrl,
 } from '../services/supabaseClient';
+import {
+  buildFullSystemBackupEnvelope,
+  isSupabasePausedOrUnreachableError,
+  loadCloudEmergencyMirror,
+  triggerDownloadJsonFile,
+} from '../utils/fullBackupIO';
 
 interface AuthScreenProps {
   paroquiaNome: string;
@@ -224,9 +231,24 @@ export function AuthScreen({
         },
       });
       if (oauthErr) {
+        if (isSupabasePausedOrUnreachableError(oauthErr.message)) {
+          setError(
+            'Não foi possível conectar ao servidor do banco de dados. Caso o projeto gratuito do Supabase tenha acabado de ser reativado, aguarde cerca de 1 minuto e tente novamente.',
+          );
+        } else {
+          setError(
+            `Não foi possível iniciar o login com Google: ${oauthErr.message}. Confira Authentication → Providers → Google no Supabase.`,
+          );
+        }
+      }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      if (isSupabasePausedOrUnreachableError(raw)) {
         setError(
-          `Não foi possível iniciar o login com Google: ${oauthErr.message}. Confira Authentication → Providers → Google no Supabase.`,
+          'Não foi possível conectar ao servidor do banco de dados. Caso o projeto gratuito do Supabase tenha acabado de ser reativado, aguarde cerca de 1 minuto e tente novamente.',
         );
+      } else {
+        setError('Erro inesperado ao iniciar o login com Google. Tente novamente.');
       }
     } finally {
       setGoogleLoading(false);
@@ -281,12 +303,27 @@ export function AuthScreen({
         password,
       });
       if (authErr) {
-        setError(
-          'E-mail ou senha inválidos, ou e-mail ainda não confirmado. Confira seus dados ou use "Esqueci minha senha".',
-        );
+        if (isSupabasePausedOrUnreachableError(authErr.message)) {
+          setError(
+            'Não foi possível conectar ao servidor do banco de dados. Caso o projeto gratuito do Supabase tenha acabado de ser reativado, aguarde cerca de 1 minuto e tente novamente.',
+          );
+        } else {
+          setError(
+            'E-mail ou senha inválidos, ou e-mail ainda não confirmado. Confira seus dados ou use "Esqueci minha senha".',
+          );
+        }
         return;
       }
       onSuccess();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      if (isSupabasePausedOrUnreachableError(raw)) {
+        setError(
+          'Não foi possível conectar ao servidor do banco de dados. Caso o projeto gratuito do Supabase tenha acabado de ser reativado, aguarde cerca de 1 minuto e tente novamente.',
+        );
+      } else {
+        setError('Erro inesperado ao validar acesso. Tente novamente em instantes.');
+      }
     } finally {
       setLoading(false);
     }
@@ -709,6 +746,26 @@ export function AuthScreen({
                   Criar conta com este e-mail
                 </button>
               )}
+              {isSupabasePausedOrUnreachableError(activeError) &&
+                loadCloudEmergencyMirror() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const mirror = loadCloudEmergencyMirror();
+                      if (!mirror) return;
+                      void buildFullSystemBackupEnvelope(mirror.snapshot).then((env) => {
+                        triggerDownloadJsonFile(
+                          `Espelho_Emergencia_Santuario_Bonfim_${mirror.savedAt.slice(0, 10)}.json`,
+                          JSON.stringify(env, null, 2),
+                        );
+                      });
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#d6c5b3] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#742010] hover:bg-[#fdf6dc]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Baixar último espelho local de segurança (.json)
+                  </button>
+                )}
             </div>
           )}
 

@@ -61,3 +61,9 @@ export {
   avaliarSugestaoAdmin,
   deleteSugestao,
 } from './repo/sugestoesRepo';
+export type { KeepalivePingResult } from './repo/healthRepo';
+export {
+  fetchRecentHeartbeats,
+  triggerManualKeepalivePing,
+  restoreFullSystemBackup,
+} from './repo/healthRepo';

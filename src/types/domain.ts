@@ -343,6 +343,19 @@ export interface SugestaoMelhoria {
   updatedAt: string;
 }
 
+export type OrigemHeartbeat =
+  | 'vercel_schedule'
+  | 'github_actions'
+  | 'health_api'
+  | 'painel_admin'
+  | 'cron';
+
+export interface SistemaHeartbeat {
+  id: string;
+  origem: OrigemHeartbeat;
+  registradoEm: string;
+}
+
 export interface AppStateSnapshot {
   campanha: Campanha;
   carnes: Carne[];
