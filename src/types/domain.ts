@@ -356,6 +356,17 @@ export interface SistemaHeartbeat {
   registradoEm: string;
 }
 
+export interface OnlinePresenceUser {
+  userId: string;
+  nome: string;
+  email: string;
+  role: UserRole;
+  abaLabel: string;
+  onlineAt: string;
+  tabsCount: number;
+  isCurrentUser: boolean;
+}
+
 export interface AppStateSnapshot {
   campanha: Campanha;
   carnes: Carne[];

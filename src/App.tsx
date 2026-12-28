@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -30,8 +30,10 @@ import {
   AppUserProfile,
   Campanha,
   Carne,
+  OnlinePresenceUser,
   PublicoResumoSeguro,
   StatusCategoria,
+  UserRole,
 } from './types/domain';
 import {
   configuredSuperadminEmail,
@@ -100,6 +102,7 @@ import { LancamentoModal } from './components/LancamentoModal';
 import { AuthScreen } from './components/AuthScreen';
 import { MaintenancePage } from './components/MaintenancePage';
 import { ExtratoPdfModal } from './components/ExtratoPdfModal';
+import { OnlinePresenceWidget } from './components/OnlinePresenceWidget';
 
 const ContribuintesView = lazy(() =>
   import('./components/ContribuintesView').then((m) => ({ default: m.ContribuintesView })),
@@ -145,6 +148,42 @@ type TabId =
   | 'logs'
   | 'admin';
 
+const TAB_LABELS: Record<TabId, string> = {
+  resumo: 'Resumo Geral',
+  contribuintes: 'Contribuintes',
+  carnes: 'Controle dos Carnês',
+  extras: 'Extra-Carnê',
+  assembleia: 'Assembleia',
+  sugestoes: 'Sugestões',
+  superadmin: 'Administrador',
+  logs: 'Logs',
+  admin: 'Planilha & Supabase',
+};
+
+interface RawPresencePayload {
+  user_id?: string;
+  email?: string;
+  nome?: string;
+  role?: UserRole;
+  aba_label?: string;
+  online_at?: string;
+  updated_at?: string;
+}
+
+function formatReadableNameFromEmail(email: string): string {
+  const local = email.split('@')[0] ?? email;
+  const cleaned = local
+    .replace(/[._-]+/g, ' ')
+    .replace(/\d+$/g, '')
+    .trim();
+  const base = cleaned || local;
+  return base
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0].toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
+}
+
 type ToastTone = 'success' | 'warning' | 'error';
 
 export function App() {
@@ -181,9 +220,23 @@ export function App() {
       return false;
     }
   });
-  const [onlineCount, setOnlineCount] = useState<number>(1);
+  const [rawPresenceEntries, setRawPresenceEntries] = useState<RawPresencePayload[]>([]);
   const [realtimeLive, setRealtimeLive] = useState<boolean>(false);
   const [realtimeVersion, setRealtimeVersion] = useState<number>(0);
+  const presenceChannelRef = useRef<{
+    track: (payload: RawPresencePayload) => Promise<unknown>;
+  } | null>(null);
+  const connectedAtRef = useRef<string>(new Date().toISOString());
+  const lastTrackedSigRef = useRef<string>('');
+  const latestPresenceMetaRef = useRef<{
+    nome: string;
+    role: UserRole;
+    abaLabel: string;
+  }>({
+    nome: '',
+    role: 'operador',
+    abaLabel: TAB_LABELS.resumo,
+  });
   const [assembleiaPresentation, setAssembleiaPresentation] = useState<boolean>(false);
   const [maintenanceLoginOpen, setMaintenanceLoginOpen] = useState<boolean>(false);
   const [previewMaintenance, setPreviewMaintenance] = useState<boolean>(false);
@@ -360,6 +413,14 @@ export function App() {
     return isEmailSuperadmin(currentProfile.email, snapshot.campanha);
   }, [currentProfile, snapshot.campanha]);
 
+  useEffect(() => {
+    latestPresenceMetaRef.current = {
+      nome: currentProfile?.nome ?? '',
+      role: isSuperadmin ? 'superadmin' : currentProfile?.role ?? 'operador',
+      abaLabel: TAB_LABELS[activeTab],
+    };
+  }, [currentProfile?.nome, currentProfile?.role, isSuperadmin, activeTab]);
+
   const isReadOnlyUser = currentProfile?.role === 'leitor' && !isSuperadmin;
   const actor = currentProfile?.email ?? sessionEmail ?? 'modo-local';
 
@@ -379,8 +440,9 @@ export function App() {
   // Sincronização em tempo real multiusuário (Supabase Realtime + Presence) e abas locais
   useEffect(() => {
     if (!isSupabaseActive || !supabase || !sessionUserId || !sessionEmail) {
+      presenceChannelRef.current = null;
+      setRawPresenceEntries([]);
       setRealtimeLive(false);
-      setOnlineCount(1);
       const onStorage = () => {
         void fetchAppState(false).then(setSnapshot);
       };
@@ -389,7 +451,9 @@ export function App() {
     }
 
     const client = supabase;
+    connectedAtRef.current = new Date().toISOString();
     let debounceTimer: number | null = null;
+    let channelCancelled = false;
 
     const refreshAllSilent = () => {
       if (debounceTimer) window.clearTimeout(debounceTimer);
@@ -470,29 +534,210 @@ export function App() {
         refreshAllSilent,
       )
       .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
-        setOnlineCount(Math.max(1, Object.keys(state).length));
+        const state = channel.presenceState<RawPresencePayload>();
+        const flat: RawPresencePayload[] = [];
+        for (const [key, metas] of Object.entries(state)) {
+          if (!Array.isArray(metas)) continue;
+          for (const meta of metas) {
+            flat.push({
+              ...meta,
+              user_id: meta.user_id || key,
+            });
+          }
+        }
+        setRawPresenceEntries(flat);
       })
       .subscribe((status) => {
+        if (channelCancelled) return;
         if (status === 'SUBSCRIBED') {
+          presenceChannelRef.current = channel;
+          const meta = latestPresenceMetaRef.current;
+          lastTrackedSigRef.current = `${sessionUserId}|${meta.nome}|${meta.role}|${meta.abaLabel}`;
           setRealtimeLive(true);
           void channel.track({
+            user_id: sessionUserId,
             email: sessionEmail,
-            nome: currentProfile?.nome ?? sessionEmail,
-            online_at: new Date().toISOString(),
+            nome: meta.nome,
+            role: meta.role,
+            aba_label: meta.abaLabel,
+            online_at: connectedAtRef.current,
+            updated_at: new Date().toISOString(),
           });
         } else if (status === 'CHANNEL_ERROR' || status === 'CLOSED') {
+          presenceChannelRef.current = null;
+          lastTrackedSigRef.current = '';
           setRealtimeLive(false);
         }
       });
 
     return () => {
+      channelCancelled = true;
       if (debounceTimer) window.clearTimeout(debounceTimer);
+      presenceChannelRef.current = null;
+      lastTrackedSigRef.current = '';
       setRealtimeLive(false);
+      void channel.untrack();
       void client.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSupabaseActive, sessionUserId, sessionEmail]);
+
+  // Re-track reativo com debounce (evita estourar limite de 5 tracks / 30s do Supabase Presence)
+  useEffect(() => {
+    if (!realtimeLive || !presenceChannelRef.current || !sessionUserId || !sessionEmail) {
+      return;
+    }
+    const nextRole: UserRole = isSuperadmin
+      ? 'superadmin'
+      : currentProfile?.role ?? 'operador';
+    const nextNome = currentProfile?.nome ?? '';
+    const nextAba = TAB_LABELS[activeTab];
+    const sig = `${sessionUserId}|${nextNome}|${nextRole}|${nextAba}`;
+    if (sig === lastTrackedSigRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      if (!presenceChannelRef.current) return;
+      lastTrackedSigRef.current = sig;
+      void presenceChannelRef.current.track({
+        user_id: sessionUserId,
+        email: sessionEmail,
+        nome: nextNome,
+        role: nextRole,
+        aba_label: nextAba,
+        online_at: connectedAtRef.current,
+        updated_at: new Date().toISOString(),
+      });
+    }, 1200);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    realtimeLive,
+    sessionUserId,
+    sessionEmail,
+    currentProfile?.nome,
+    currentProfile?.role,
+    isSuperadmin,
+    activeTab,
+  ]);
+
+  // Lista deduplicada e legível das pessoas online agora
+  const onlineUsers = useMemo<OnlinePresenceUser[]>(() => {
+    const myEmail = (currentProfile?.email ?? sessionEmail ?? '').trim().toLowerCase();
+    const myRole: UserRole = isSuperadmin
+      ? 'superadmin'
+      : currentProfile?.role ?? 'operador';
+    const myNameRaw = (currentProfile?.nome ?? '').trim();
+    const myDisplayName =
+      myNameRaw && !myNameRaw.includes('@')
+        ? myNameRaw
+        : myEmail
+          ? formatReadableNameFromEmail(myEmail)
+          : 'Usuário Local';
+
+    const byKey = new Map<string, OnlinePresenceUser & { latestUpdatedAt: string }>();
+    const usersCatalog = snapshot.users ?? [];
+
+    const resolveName = (rawName: string, email: string, isMe: boolean): string => {
+      const trimmed = rawName.trim();
+      if (trimmed && !trimmed.includes('@')) return trimmed;
+      const fromCatalog = usersCatalog.find(
+        (u) => u.email.toLowerCase() === email.toLowerCase(),
+      );
+      if (fromCatalog?.nome && !fromCatalog.nome.includes('@')) {
+        return fromCatalog.nome.trim();
+      }
+      if (isMe && myDisplayName) return myDisplayName;
+      if (email) return formatReadableNameFromEmail(email);
+      return 'Membro da Equipe';
+    };
+
+    for (const entry of rawPresenceEntries) {
+      const email = String(entry.email ?? '').trim().toLowerCase();
+      const userId = String(entry.user_id ?? email).trim();
+      const dedupeKey = userId || email;
+      if (!dedupeKey) continue;
+
+      const isMe =
+        (Boolean(sessionUserId) && userId === sessionUserId) ||
+        (Boolean(myEmail) && email === myEmail);
+      const role: UserRole =
+        entry.role === 'superadmin' || entry.role === 'operador' || entry.role === 'leitor'
+          ? entry.role
+          : isMe
+            ? myRole
+            : 'operador';
+      const nome = resolveName(String(entry.nome ?? ''), email, isMe);
+      const abaLabel =
+        typeof entry.aba_label === 'string' && entry.aba_label.trim()
+          ? entry.aba_label.trim()
+          : isMe
+            ? TAB_LABELS[activeTab]
+            : 'Navegando';
+      const onlineAt = entry.online_at || connectedAtRef.current;
+
+      const entryUpdated = entry.updated_at || onlineAt;
+      const existing = byKey.get(dedupeKey);
+      if (existing) {
+        const pickNewer = entryUpdated >= existing.latestUpdatedAt;
+        byKey.set(dedupeKey, {
+          ...existing,
+          tabsCount: existing.tabsCount + 1,
+          nome: nome !== 'Membro da Equipe' ? nome : existing.nome,
+          role: pickNewer ? role : existing.role,
+          abaLabel: pickNewer ? abaLabel : existing.abaLabel,
+          latestUpdatedAt: pickNewer ? entryUpdated : existing.latestUpdatedAt,
+          onlineAt:
+            onlineAt && existing.onlineAt && onlineAt < existing.onlineAt
+              ? onlineAt
+              : existing.onlineAt,
+        });
+      } else {
+        byKey.set(dedupeKey, {
+          userId,
+          nome,
+          email,
+          role,
+          abaLabel,
+          onlineAt,
+          latestUpdatedAt: entryUpdated,
+          tabsCount: 1,
+          isCurrentUser: isMe,
+        });
+      }
+    }
+
+    const myKey = sessionUserId || myEmail || 'local-user';
+    if (!Array.from(byKey.values()).some((u) => u.isCurrentUser)) {
+      byKey.set(myKey, {
+        userId: myKey,
+        nome: myDisplayName,
+        email: myEmail,
+        role: myRole,
+        abaLabel: TAB_LABELS[activeTab],
+        onlineAt: connectedAtRef.current,
+        latestUpdatedAt: connectedAtRef.current,
+        tabsCount: 1,
+        isCurrentUser: true,
+      });
+    }
+
+    return Array.from(byKey.values())
+      .map(({ latestUpdatedAt: _omit, ...user }) => user)
+      .sort((a, b) => {
+        if (a.isCurrentUser !== b.isCurrentUser) return a.isCurrentUser ? -1 : 1;
+        return a.nome.localeCompare(b.nome, 'pt-BR');
+      });
+  }, [
+    rawPresenceEntries,
+    snapshot.users,
+    currentProfile?.email,
+    currentProfile?.nome,
+    currentProfile?.role,
+    sessionEmail,
+    sessionUserId,
+    isSuperadmin,
+    activeTab,
+  ]);
 
   useEffect(() => {
     if ((activeTab === 'superadmin' || activeTab === 'admin') && !isSuperadmin) {
@@ -1320,37 +1565,12 @@ export function App() {
         </div>
 
         <div className="shrink-0 border-t border-white/15 bg-[#742010] p-3 text-xs text-amber-100">
-          <div
-            className={`flex items-center ${
-              sidebarCollapsed ? 'justify-center' : 'justify-between'
-            }`}
-            title={
-              isSupabaseActive
-                ? realtimeLive
-                  ? `Tempo real ativo (${onlineCount} online)`
-                  : 'Supabase conectado'
-                : 'Modo local'
-            }
-          >
-            {!sidebarCollapsed && (
-              <span className="truncate">
-                {isSupabaseActive
-                  ? realtimeLive
-                    ? `Tempo real · ${onlineCount} online`
-                    : 'Supabase conectado'
-                  : 'Modo local'}
-              </span>
-            )}
-            <span
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                isSupabaseActive
-                  ? realtimeLive
-                    ? 'bg-emerald-400 animate-pulse'
-                    : 'bg-emerald-400'
-                  : 'bg-[#f2cb16]'
-              }`}
-            />
-          </div>
+          <OnlinePresenceWidget
+            isSupabaseActive={isSupabaseActive}
+            realtimeLive={realtimeLive}
+            onlineUsers={onlineUsers}
+            variant={sidebarCollapsed ? 'sidebar-collapsed' : 'sidebar-expanded'}
+          />
 
           {currentProfile && (
             <div
@@ -1410,21 +1630,11 @@ export function App() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <span
-              title={
-                isSupabaseActive
-                  ? realtimeLive
-                    ? `Tempo real ativo (${onlineCount} online)`
-                    : 'Supabase conectado'
-                  : 'Modo local'
-              }
-              className={`h-2.5 w-2.5 rounded-full ${
-                isSupabaseActive
-                  ? realtimeLive
-                    ? 'bg-emerald-400 animate-pulse'
-                    : 'bg-emerald-400'
-                  : 'bg-[#f2cb16]'
-              }`}
+            <OnlinePresenceWidget
+              isSupabaseActive={isSupabaseActive}
+              realtimeLive={realtimeLive}
+              onlineUsers={onlineUsers}
+              variant="mobile-topbar"
             />
             <button
               type="button"
